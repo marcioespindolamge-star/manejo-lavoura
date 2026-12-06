@@ -165,9 +165,9 @@ function chaveMI(r){
 function areaMI(){return catalogoMI().find(a=>a.key===areaSelecionadaMI)}
 function atualizarCatalogoMI(){
  const areas=catalogoMI();
- if(areaSelecionadaMI&&!areas.some(a=>a.key===areaSelecionadaMI))areaSelecionadaMI='';
+ if(areaSelecionadaMI&&areaSelecionadaMI!=='__todas__'&&!areas.some(a=>a.key===areaSelecionadaMI))areaSelecionadaMI='';
  const sel=$('miAreaSelect');if(!sel)return;
- sel.innerHTML='<option value="">SELECIONE UMA LAVOURA</option>'+areas.map(a=>'<option value="'+esc(a.key)+'">'+esc(caixaAlta(a.nome))+' — '+formatoHaMI(a.ha)+' ha</option>').join('');
+ sel.innerHTML='<option value="">SELECIONE UMA LAVOURA</option><option value="__todas__">TODAS AS LAVOURAS</option>'+areas.map(a=>'<option value="'+esc(a.key)+'">'+esc(caixaAlta(a.nome))+' — '+formatoHaMI(a.ha)+' ha</option>').join('');
  sel.value=areaSelecionadaMI;
  $('miTotal').textContent=formatoHaMI(areas.reduce((v,a)=>v+num(a.ha),0))+' ha';
 }
@@ -196,11 +196,12 @@ mostrar=function(){
  atualizarCatalogoMI();addProduto();listar();
 };
 function abrirFormularioMI(id){
- const area=areaMI();if(!area)return;
+ const todas=areaSelecionadaMI==='__todas__'&&!id;
+ const area=areaMI();if(!area&&!todas)return;
  formAbertoMI=true;
  $('miFormPanel').classList.add('on');
- $('miFormTitulo').textContent=id?'EDITAR MANEJO':'NOVO MANEJO — '+area.nome;
- $('miArea').innerHTML=catalogoMI().map(a=>'<option value="'+esc(a.key)+'">'+esc(caixaAlta(a.nome))+' — '+formatoHaMI(a.ha)+' ha</option>').join('');
+ $('miFormTitulo').textContent=id?'EDITAR MANEJO':'NOVO MANEJO — '+(todas?'TODAS AS LAVOURAS':area.nome);
+ $('miArea').innerHTML=(id?'':'<option value="__todas__">TODAS AS LAVOURAS</option>')+catalogoMI().map(a=>'<option value="'+esc(a.key)+'">'+esc(caixaAlta(a.nome))+' — '+formatoHaMI(a.ha)+' ha</option>').join('');
  $('miArea').value=areaSelecionadaMI;
  if(!id){editing=null;$('miForm').reset();$('miArea').value=areaSelecionadaMI;$('miDia').value=new Date().toLocaleDateString('en-CA');$('miProdutos').innerHTML='';addProduto()}
  $('miFormPanel').scrollIntoView({behavior:'smooth',block:'start'});
@@ -218,6 +219,11 @@ function produtoNoCartaoMI(produto, hectares){
 listar=function(){
  const target=$('miLista');if(!target)return;
  atualizarCatalogoMI();
+ if(areaSelecionadaMI==='__todas__'){
+  const areas=catalogoMI(),ha=areas.reduce((s,a)=>s+num(a.ha),0);
+  target.innerHTML='<div class="mi-panel"><h3>TODAS AS LAVOURAS</h3><p>'+areas.length+' lavouras — '+formatoHaMI(ha)+' ha</p><p>Informe o produto, a dose e a data uma vez. Será criado um manejo em cada lavoura.</p><button type="button" class="mi-new" id="miNovo">+ MANEJO EM TODAS</button></div>';
+  $('miNovo').onclick=()=>abrirFormularioMI();return;
+ }
  const area=areaMI();if(!area){target.innerHTML='<div class="mi-panel" style="text-align:center;color:#55705d;padding:18px">Selecione uma lavoura acima para visualizar seus manejos.</div>';return}
  const rs=rows().filter(r=>chaveMI(r)===area.key).sort((a,b)=>String(a.dia||'').localeCompare(String(b.dia||'')));
  target.innerHTML='<section class="mi-field"><div class="mi-fieldhead"><span class="mi-name">'+esc(caixaAlta(area.nome))+'</span><button class="mi-icon" id="miEditarArea" title="Editar área">✎</button><span class="mi-ha">'+formatoHaMI(area.ha)+' ha</span></div>'+
@@ -238,14 +244,22 @@ editar=function(id){
  $('miProdutos').innerHTML='';(r.produtos||[]).forEach(p=>addProduto(p));if(!(r.produtos||[]).length)addProduto();
 };
 salvarManejo=function(e){
- e.preventDefault();const area=catalogoMI().find(a=>a.key===$('miArea').value);if(!area)return alert('Selecione uma lavoura.');
+ e.preventDefault();
+ const todas=$('miArea').value==='__todas__';
+ if(todas&&editing)return alert('Edite apenas a lavoura deste registro.');
+ const areas=catalogoMI().filter(a=>todas||a.key===$('miArea').value);
+ if(!areas.length)return alert('Selecione uma lavoura.');
+ if(!$('miDia').value)return alert('Informe a data do manejo.');
  const tipo=$('miTipo').value;
  const produtos=[...document.querySelectorAll('#miProdutos>.r2')].map(el=>({produto:el.querySelector('.miNome').value.trim(),dose:num(el.querySelector('.miDose').value),unidade:el.querySelector('.miUnidade').value})).filter(p=>p.produto&&p.dose>0);
  if(!['Plantio','Colheita','Outro'].includes(tipo)&&!produtos.length)return alert('Informe produto e dose.');
  const anterior=editing?rows().find(r=>r.id===editing):null;
- const r={...anterior,id:editing||'gastos-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),areaKey:area.key,areaNome:area.nome,areaHa:area.ha,lavouraId:anterior?.lavouraId||'',dia:$('miDia').value,tipo,observacao:$('miObs').value.trim(),produtos};
- const i=rows().findIndex(x=>x.id===r.id);if(i>=0)db.manejosIntegrados[i]=r;else rows().push(r);
- areaSelecionadaMI=area.key;save();limpar();listar();
+ const novos=areas.map(area=>({...anterior,id:editing||'gastos-'+Date.now().toString(36)+'-'+area.key+'-'+Math.random().toString(36).slice(2),areaKey:area.key,areaNome:area.nome,areaHa:area.ha,lavouraId:anterior?.lavouraId||'',dia:$('miDia').value,tipo,observacao:$('miObs').value.trim(),produtos:produtos.map(p=>({...p}))}));
+ for(const r of novos){
+  const i=rows().findIndex(x=>x.id===r.id);if(i>=0)db.manejosIntegrados[i]=r;else rows().push(r);
+ }
+ areaSelecionadaMI=todas?'__todas__':areas[0].key;save();limpar();listar();
+ if(todas)alert('Manejo salvo em '+novos.length+' lavouras na mesma data.');
 };
 function editarAreaMI(nova){
  const a=areaMI(),antigo=$('miAreaEditor');if(antigo)antigo.remove();
