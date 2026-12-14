@@ -593,7 +593,7 @@ function salvarAcerto(e){e.preventDefault();db.acertos=db.acertos||[];let id=$('
 }else db.acertos.push(Object.assign({id:uid()},dados));
 cancelarEdicaoGasto();save();renderAcerto()}function editarAcerto(id){let x=(db.acertos||[]).find(y=>y.id===id);if(!x||x.acertoId)return;$('acertoEditId').value=x.id;$('acertoPessoa').value=x.pessoa;$('acertoData').value=x.data||'';$('acertoDescricao').value=x.descricao||'';$('acertoValor').value=brl(x.valor);if($('acertoVencimento'))$('acertoVencimento').value=x.vencimento||'';mostrarAcertoPessoa(x.pessoa);let b=$('fAcerto').querySelector('button[type="submit"]');$('cancelarGasto').hidden=false;if(b)b.textContent='SALVAR ALTERAÇÃO';$('acertoData').scrollIntoView({behavior:'smooth',block:'center'})}function marcarContaPaga(id){let x=(db.acertos||[]).find(y=>y.id===id&&y.pessoa==='Na Conta');if(!x||x.pago)return;if(!confirm('Marcar esta conta como paga?'))return;let hoje=new Date();x.pago=true;x.dataPagamento=hoje.getFullYear()+'-'+String(hoje.getMonth()+1).padStart(2,'0')+'-'+String(hoje.getDate()).padStart(2,'0');save();renderAcerto()}function desfazerContaPaga(id){let x=(db.acertos||[]).find(y=>y.id===id&&y.pessoa==='Na Conta'&&y.pago);if(!x||!confirm('Voltar esta conta para A PAGAR?'))return;x.pago=false;delete x.dataPagamento;save();renderAcerto()}function excluirAcerto(id){const item=db.acertos.find(x=>x.id===id&&x.pessoa===$('acertoPessoa').value&&!x.acertoId&&!x.pago);if(!item||!confirm('Excluir este gasto?\n'+item.descricao+' — '+brl(item.valor)))return;if($('acertoEditId').value===id)cancelarEdicaoGasto();db.acertos=(db.acertos||[]).filter(x=>x.id!==id);save();renderAcerto()}function relatorioAcertos(){db.acertosRealizados=db.acertosRealizados||[];if(!db.acertosRealizados.length)return alert('Ainda não há acertos realizados.');let tm=db.acertosRealizados.reduce((s,x)=>s+n(x.marcio),0),ta=db.acertosRealizados.reduce((s,x)=>s+n(x.alex),0),tt=db.acertosRealizados.reduce((s,x)=>s+n(x.total),0),tp=db.acertosRealizados.reduce((s,x)=>s+n(x.valor),0),linhas=db.acertosRealizados.slice().reverse().map(x=>'<tr><td>'+fmt(x.data)+'</td><td>'+brl(x.marcio)+'</td><td>'+brl(x.alex)+'</td><td>'+brl(x.total)+'</td><td><b>'+x.de+' → '+x.para+': '+brl(x.valor)+'</b></td></tr>').join('');let w=window.open('','_blank');if(!w)return alert('Permita pop-ups para abrir o relatório.');w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatório de Acertos</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#24342b}header{display:flex;align-items:center;gap:14px;border-bottom:3px solid #d9b52b;padding-bottom:10px}header img{width:70px;height:70px;border-radius:50%}h1{color:#16452e;margin:0;font-size:22px}h2{font-size:16px;color:#16452e;margin-top:22px}.resumo{background:#f3f7f4;border:1px solid #cfdcd3;padding:12px;line-height:1.8;margin:15px 0}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #dfe7e1;padding:7px;text-align:left}th{background:#edf4ef}.actions{text-align:right;margin:12px 0}@media print{.actions{display:none}body{margin:0}}</style></head><body><header><img src="./gastos-icon.png?v=20260925-2"><div><b>AGROPECUÁRIA PAINEIRA</b><h1>RELATÓRIO DE ACERTOS</h1></div></header><div class="actions"><button onclick="window.print()">IMPRIMIR</button> <button onclick="window.print()">EXPORTAR PDF</button></div><div class="resumo"><b>TOTAL GASTOS MARCIO: '+brl(tm)+'</b><br><b>TOTAL GASTOS ALEX: '+brl(ta)+'</b><br><b>TOTAL DE GASTOS ACERTADOS: '+brl(tt)+'</b><br><b>TOTAL TRANSFERIDO NOS ACERTOS: '+brl(tp)+'</b></div><h2>ACERTOS REALIZADOS</h2><table><tr><th>DATA</th><th>MARCIO</th><th>ALEX</th><th>TOTAL</th><th>ACERTO</th></tr>'+linhas+'</table></body></html>');w.document.close()} function excluirAcertoRealizado(id){let a=(db.acertosRealizados||[]).find(x=>x.id===id);if(!a)return;if(!confirm('Excluir este acerto? Os gastos voltarão a ficar pendentes para um novo acerto.'))return;db.acertos=(db.acertos||[]).map(x=>{if(x.acertoId===id){let y=Object.assign({},x);delete y.acertoId;return y}return x});db.acertosRealizados=(db.acertosRealizados||[]).filter(x=>x.id!==id);save();renderAcerto();renderConferenciaAcerto()} function abrirConferenciaAcerto(){if($('acertoEditId').value)cancelarEdicaoGasto();document.querySelectorAll('#acerto .acerto-tabs .btn').forEach((b,i)=>b.classList.toggle('pri',i===3));document.querySelector('#acerto>.acerto-card').style.display='none';$('conferenciaAcerto').style.display='block';renderConferenciaAcerto()}function voltarGastosAcerto(){mostrarAcertoPessoa('Marcio')}function renderConferenciaAcerto(){db.acertos=db.acertos||[];db.acertosRealizados=db.acertosRealizados||[];let pend=db.acertos.filter(x=>!x.acertoId&&(x.pessoa==='Marcio'||x.pessoa==='Alex')),m=pend.filter(x=>x.pessoa==='Marcio'),a=pend.filter(x=>x.pessoa==='Alex'),tm=m.reduce((s,x)=>s+n(x.valor),0),ta=a.reduce((s,x)=>s+n(x.valor),0),total=tm+ta,parte=total/2,dif=Math.abs(tm-ta)/2,de=tm>ta?'Alex':'Marcio',para=tm>ta?'Marcio':'Alex';if($('conferenciaResumo'))$('conferenciaResumo').innerHTML='<div><b>GASTOS MARCIO:</b> '+brl(tm)+'</div><div><b>GASTOS ALEX:</b> '+brl(ta)+'</div><div><b>TOTAL:</b> '+brl(total)+'</div><div><b>PARTE DE CADA UM (50%):</b> '+brl(parte)+'</div><hr><div class="acerto-destaque"><b>ACERTO: '+(dif?de+' → '+para+' — '+brl(dif):'QUITADO')+'</b></div>';function tab(nome,lst){return '<h3>'+nome+'</h3><table><tr><th>Data</th><th>Descrição</th><th>Valor</th></tr>'+lst.map(x=>'<tr><td>'+fmt(x.data)+'</td><td>'+x.descricao+'</td><td><b>'+brl(x.valor)+'</b></td></tr>').join('')+'</table>'}if($('conferenciaGastos'))$('conferenciaGastos').innerHTML=tab('GASTOS MARCIO',m)+tab('GASTOS ALEX',a);if($('historicoAcertos'))$('historicoAcertos').innerHTML='<table><tr><th>Data</th><th>Total</th><th>Acerto</th><th>Ações</th></tr>'+db.acertosRealizados.slice().reverse().map(x=>'<tr><td>'+fmt(x.data)+'</td><td>'+brl(x.total)+'</td><td><b>'+x.de+' → '+x.para+': '+brl(x.valor)+'</b></td><td><button type="button" class="btn pri" onclick="abrirComprovante(\''+x.id+'\')">PDF</button> <button class="btn danger" onclick="excluirAcertoRealizado(\''+x.id+'\')">Excluir</button></td></tr>').join('')+'</table>'}function dadosComprovante(a){
  const nome=p=>p==='Marcio'?'Márcio':p;
- return [['Gastos de Márcio',brl(a.marcio)],['Gastos de Alex',brl(a.alex)],['Total',brl(a.total)],['Parte de cada um (50%)',brl(a.total/2)],[nome(a.de)+' paga a '+nome(a.para),brl(a.valor)]];
+ return [['Gastos de Márcio',brl(a.marcio)],['Gastos de Alex',brl(a.alex)],[nome(a.de)+' paga a '+nome(a.para),brl(a.valor)]];
 }
 function pdfAcerto(a){
  const pdf=new window.jspdf.jsPDF('p','mm','a4');
@@ -613,31 +613,10 @@ function pdfAcerto(a){
  topo();
  dadosComprovante(a).forEach(([k,v],i)=>{
   const y=44+i*9;
-  if(i===4)pdf.setFillColor(229,242,233).rect(16,y-6,178,9,'F');
+  if(i===2)pdf.setFillColor(229,242,233).rect(16,y-6,178,9,'F');
   linha(k,19,y,11,i>=2);linha(v,191,y,11,i>=2,true);
  });
- let y=94;
- function cab(){
-  linha('DATA',16,y,9,true);linha('PESSOA',44,y,9,true);linha('DESCRIÇÃO',71,y,9,true);linha('VALOR',194,y,9,true,true);
-  pdf.line(16,y+2,194,y+2);y+=9;
- }
- function pagina(){pdf.addPage();topo();y=43;cab()}
- const itens=db.acertos.filter(x=>x.acertoId===a.id).sort((x,z)=>String(x.data).localeCompare(String(z.data)));
- if(itens.length)cab();
- for(const x of itens){
-  pdf.setFont('helvetica','normal').setFontSize(10);
-  const linhas=pdf.splitTextToSize(String(x.descricao||'-'),82);
-  if(y+Math.min(210,linhas.length*5)>274)pagina();
-  linha(fmt(x.data),16,y);linha(x.pessoa==='Marcio'?'Márcio':x.pessoa,44,y);
-  linha(brl(x.valor),194,y,10,false,true);
-  for(const l of linhas){if(y>274)pagina();linha(l,71,y);y+=5}
-  pdf.line(16,y-3,194,y-3);y+=3;
- }
- const pages=pdf.getNumberOfPages();
- for(let j=1;j<=pages;j++){
-  pdf.setPage(j);linha('Registro da divisão de gastos. Não comprova transferência bancária.',16,286,9);
-  linha(j+' / '+pages,194,286,9,false,true);
- }
+ linha('Registro da divisão de gastos. Não comprova transferência bancária.',16,78,9);
  return pdf;
 }
 function abrirComprovante(id){
