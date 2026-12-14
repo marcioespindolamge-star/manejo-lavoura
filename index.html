@@ -573,6 +573,13 @@ body.modulo-manutencao-aberto header.topo-gastos{display:none!important}
 #resumoRecibo{white-space:pre-line;line-height:1.8;font-size:14px}
 #reciboAcerto .btn,#conferenciaAcerto #historicoAcertos .btn{width:auto!important;min-width:0!important;padding:6px!important;margin:2px 0;font-size:11px!important;height:auto!important}
 #avisoRecibo{font-size:13px}
+</style><style>
+#areaManejoIntegrado .mi-picker{grid-template-columns:minmax(0,1fr) 104px;align-items:center}
+#areaManejoIntegrado .mi-picker #miAreaSelect{min-width:0;width:100%;margin:0}
+#areaManejoIntegrado .mi-atalhos{display:grid;gap:5px}
+#areaManejoIntegrado .mi-atalhos .mi-areaadd{width:100%;min-width:0;min-height:0;height:32px;margin:0;padding:0 3px;font-size:12px;border-radius:7px;white-space:nowrap;cursor:pointer}
+#areaManejoIntegrado .mi-atalhos #miNovaArea{height:29px;background:#edf5ef;color:#185836;border:1px solid #a5c5ae}
+@media(max-width:600px){#areaManejoIntegrado .mi-picker{grid-template-columns:minmax(0,1fr) 88px;gap:6px}#areaManejoIntegrado .mi-atalhos .mi-areaadd{font-size:11px}}
 </style></head><body>
 <dialog id="reciboAcerto"><strong>COMPROVANTE DE ACERTO</strong>
 <p id="resumoRecibo"></p><div id="acoesRecibo"><button class="btn pri" id="baixarRecibo">Baixar PDF</button>
@@ -939,7 +946,7 @@ document.getElementById('fbEsqueciSenha').onclick=async()=>{
   document.getElementById('fbSair').onclick=()=>auth.signOut();
 })();
 </script>
-<script src="./relatorio-geral-sementes.js?v=20260917"></script><script src="./caderno-integrado.js?v=20261209-pdf"></script><script src="./manejo-unificado.js?v=20261206-todas"></script><script>
+<script src="./relatorio-geral-sementes.js?v=20260917"></script><script src="./caderno-integrado.js?v=20261209-pdf"></script><script src="./manejo-unificado.js?v=20261214-calc"></script><script>
 /* Indicadores nos botões: verde confirmado, vermelho erro, cinza não verificado. */
 (function(){
  function mark(id,state,description){
