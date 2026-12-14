@@ -162,6 +162,16 @@ function chaveMI(r){
  if(nomesAntigosMI[nome])return nomesAntigosMI[nome];
  return 'extra-'+nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,'-').toLowerCase();
 }
+function pendenciasCalc(tipo,vez,desde){
+ const contagem=new Map();
+ for(const r of rows()){
+  if(norm(r.tipo)!==norm(tipo)||(desde&&(!r.dia||r.dia<desde)))continue;
+  const k=chaveMI(r);
+  contagem.set(k,(contagem.get(k)||0)+1);
+ }
+ return catalogoMI().filter(a=>a.ha>0&&(contagem.get(a.key)||0)<vez);
+}
+window.pendenciasCalc=pendenciasCalc;
 function areaMI(){return catalogoMI().find(a=>a.key===areaSelecionadaMI)}
 function atualizarCatalogoMI(){
  const areas=catalogoMI();
