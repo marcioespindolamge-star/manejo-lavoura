@@ -629,7 +629,7 @@ body.modulo-manutencao-aberto header.topo-gastos{display:none!important}
 <div><label for="calcVez">Aplicação nº</label><input id="calcVez" type="number" min="1" step="1" value="1" oninput="atualizarAreaCalc()"></div>
 <div style="min-width:0"><label for="calcDesde">A partir de</label><input type="date" id="calcDesde" style="min-width:0;width:100%" onchange="atualizarAreaCalc()"></div></div>
 <details><summary id="calcResumoArea" style="cursor:pointer;color:#165337;font-weight:bold;font-size:13px;padding:8px 0"></summary><div id="calcPendentes" style="white-space:pre-line;font-size:13px"></div></details>
-</div><label for="calcArea">Área (ha)</label><input id="calcArea" type="number" step="any" min="0" oninput="calcularProduto()"><label>Dose por ha</label><div class="r2"><input id="calcDose" type="number" step=".001" min="0" oninput="calcularProduto()"><select id="calcUnidade" onchange="calcularProduto()"><option value="L">L/ha</option><option value="kg">KG/ha</option></select></div><label id="rotuloTenho" for="calcTenho">Já tenho (L)</label><input id="calcTenho" placeholder="0" type="number" min="0" step="any" oninput="calcularProduto()"><label>Valor por unidade (R$, opcional)</label><input id="calcValor" type="number" step=".01" min="0" oninput="calcularProduto()"><div id="calcResultado" class="summary" style="margin-top:14px"><div><b>PRODUTO NECESSÁRIO:</b> 0</div><div><b>VALOR TOTAL:</b> R$ 0,00</div><div><b>VALOR/HA:</b> R$ 0,00</div></div>
+</div><label for="calcArea">Área (ha)</label><input id="calcArea" type="number" step="any" min="0" oninput="calcularProduto()"><label>Dose por ha</label><div class="r2"><input id="calcDose" type="number" step=".001" min="0" oninput="calcularProduto()"><select id="calcUnidade" onchange="calcularProduto()"><option value="L">L/ha</option><option value="kg">KG/ha</option></select></div><div class="calcEstoqueValor"><div><label id="rotuloTenho" for="calcTenho">Já tenho (L)</label><input id="calcTenho" placeholder="0" type="number" min="0" step="any" oninput="calcularProduto()"></div><div><label for="calcValor">Valor unit. (R$)</label><input id="calcValor" placeholder="Opcional" type="number" step=".01" min="0" oninput="calcularProduto()"></div></div><div id="calcResultado" class="summary" style="margin-top:14px"><div><b>PRODUTO NECESSÁRIO:</b> 0</div><div><b>VALOR TOTAL:</b> R$ 0,00</div><div><b>VALOR/HA:</b> R$ 0,00</div></div>
 <div class="calcBotoes"><button type="button" class="btn pri" onclick="incluirFalta()">Adicionar à lista</button><button type="button" class="btn" onclick="limparCalculo()">Limpar</button></div>
 <div id="painelFaltas" hidden><h3 class="subhead">PRODUTOS QUE FALTAM</h3><div id="itensFaltantes"></div>
 <div class="calcBotoes"><a class="btn pri" id="whatsFaltas" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a><button type="button" class="btn" onclick="limparFaltas()">Limpar lista</button></div></div>
@@ -699,7 +699,10 @@ function mostrarFaltas(){
   const linha=nome+' — '+quantidadeCalc(q)+' '+un;
   linhas.push('• '+linha);
   const div=document.createElement('div'),b=document.createElement('button');
-  div.textContent=linha;b.type='button';b.className='btn danger';b.textContent='Remover';
+  const produto=document.createElement('span'),quantidade=document.createElement('strong');
+  produto.textContent=nome;quantidade.textContent=quantidadeCalc(q)+' '+un;
+  div.append(produto,quantidade);
+  b.setAttribute('aria-label','Remover '+nome);b.type='button';b.className='btn danger';b.textContent='Remover';
   b.onclick=()=>{faltantesCalc.splice(i,1);mostrarFaltas()};
   div.appendChild(b);lista.appendChild(div);
  });
@@ -1123,7 +1126,24 @@ function voltarManutencaoIntegrada(){
 #calcule .calcBotoes,#itensFaltantes>div{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}
 #calcule .calcBotoes .btn,#itensFaltantes .btn{width:auto;height:auto;min-height:34px;display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;font-size:12px;text-decoration:none}
 #calcule .calcBotoes .pri{flex:1;color:white;background:#175337;border-radius:8px;text-align:center}
-#itensFaltantes>div{border-bottom:1px solid #dfe7e1;padding-bottom:4px}
+#calcule .calcEstoqueValor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+#calcule .calcEstoqueValor label{font-size:12px;display:block}
+#calcule .calcEstoqueValor input{width:100%;min-width:0;box-sizing:border-box}
+#calcule #painelFaltas{margin:16px 0 4px}
+#calcule #painelFaltas h3{font-size:14px;margin:0 0 6px}
+#calcule #itensFaltantes>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;font-size:14px;line-height:1.35;margin:0;padding:10px 0;border-bottom:1px solid #dfe7e1}
+#itensFaltantes strong{color:#164c30;text-align:right;font-variant-numeric:tabular-nums}
+#calcule #itensFaltantes .btn{padding:6px 8px;min-height:36px}
+#calcule #painelFaltas .calcBotoes{margin-top:14px}
+@media(max-width:600px){
+ #calcLocalOverlay:has(#calcLocalLavoura:not([hidden])){padding:6px}
+ #calcLocalOverlay #calcLocalBox:has(#calcLocalLavoura:not([hidden])){padding:8px;max-height:96dvh}
+ #calcLocalBox #calcLocalLavoura #calcule>.card{padding:10px!important}
+ #calcule #itensFaltantes>div{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+ #calcule #itensFaltantes strong{grid-column:1;text-align:left;font-size:15px}
+ #calcule #itensFaltantes .btn{grid-column:2;grid-row:1/3}
+ #calcule #calcResultado{margin-top:8px!important}
+}
 #calcLocalBox{background:#f3f7f4;border-radius:14px;padding:16px;width:min(560px,100%);max-height:90dvh;overflow:auto;box-sizing:border-box}
 #calcLocalBox .calc-local-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
 #calcLocalBox .calc-local-tabs{display:flex;gap:8px;margin-bottom:14px}
