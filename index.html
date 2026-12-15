@@ -666,9 +666,14 @@ function atualizarAreaCalc(){
  $('calcPendentes').textContent=[desde?'Desde '+fmt(desde):'Todo o histórico',...pendentes.map(a=>a.nome+' — '+quantidadeCalc(a.ha)+' ha')].join('\n');
  calcularProduto();
 }
-function compraCalculada(falta){
- const tamanho=Number($('calcEmb').value);
- return falta===null||!tamanho?falta:Math.ceil(falta/tamanho)*tamanho;
+function previsaoCompraCalc(){
+ const nome=$('calcNome').value.trim().replace(/\s+/g,' '),un=$('calcUnidade').value||'L';
+ const item=faltantesCalc.find(x=>x.nome.toLowerCase()===nome.toLowerCase()&&x.un===un);
+ const falta=faltaProduto(),emb=Number($('calcEmb').value)||item?.emb||0;
+ const anterior=item?(item.exata??item.q):0;
+ const exata=falta>0?Math.round((anterior+falta)*1e5)/1e5:falta;
+ const q=emb&&exata>0?Math.ceil(exata/emb)*emb:exata;
+ return {nome,un,item,falta,emb,exata,q};
 }
 function faltaProduto(){
  const a=$('calcArea'),d=$('calcDose'),t=$('calcTenho');
@@ -708,15 +713,14 @@ function limparCalculo(manterArea=false){
  calcularProduto();$('calcNome').focus();
 }
 function incluirFalta(){
- const nome=$('calcNome').value.trim().replace(/\s+/g,' '),q=compraCalculada(faltaProduto()),un=$('calcUnidade').value;
+ const {nome,un,item,falta,emb,exata,q}=previsaoCompraCalc();
  if(!nome){$('calcNome').focus();return alert('Informe o nome do produto.')}
- if(q===null)return alert('Confira área, dose e quantidade disponível.');
- if(!q)return alert('A quantidade disponível é suficiente.');
- const item=faltantesCalc.find(x=>x.nome.toLowerCase()===nome.toLowerCase()&&x.un===un);
+ if(falta===null)return alert('Confira área, dose e quantidade disponível.');
+ if(!falta)return alert('A quantidade disponível é suficiente.');
  if(item){
-  if(!confirm('Somar '+quantidadeCalc(q)+' '+un+' à quantidade de '+item.nome+' na lista?'))return;
-  item.q=Math.round((item.q+q)*1e5)/1e5;
- }else faltantesCalc.push({nome,q,un});
+  if(!confirm('Somar a falta de '+quantidadeCalc(falta)+' '+un+' de '+item.nome+'? Total para comprar: '+quantidadeCalc(q)+' '+un+(emb?' ('+q/emb+' × '+emb+' '+un+')':'')))return;
+  Object.assign(item,{q,exata,emb});
+ }else faltantesCalc.push({nome,q,un,exata,emb});
  salvarFaltasCalc();limparCalculo(true);
 }
 function editarFalta(item,div){
@@ -735,7 +739,7 @@ function editarFalta(item,div){
    alert('Informe uma quantidade maior que zero, sem separador de milhar.');campo.focus();return;
   }
   if(!faltantesCalc.includes(item))return mostrarFaltas();
-  item.q=total;salvarFaltasCalc();
+  if(total!==item.q){item.q=total;item.exata=total}salvarFaltasCalc();
  };
  cancelar.onclick=()=>mostrarFaltas();
  campo.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();salvar.click()}};
@@ -760,13 +764,25 @@ function mostrarFaltas(){
   editar.onclick=()=>{const item=faltantesCalc[i];mostrarFaltas();editarFalta(item,lista.children[i])};
   acoes.append(editar,b);div.appendChild(acoes);lista.appendChild(div);
  });
+ calcularProduto();
  $('whatsFaltas').href='https://wa.me/?text='+encodeURIComponent(['*Produtos que faltam*',...linhas].join('\n'));
 }
 function limparFaltas(){if(confirm('Limpar toda a lista de produtos que faltam?')){faltantesCalc.length=0;salvarFaltasCalc()}}
-function calcularProduto(){let area=n($('calcArea')?.value),dose=n($('calcDose')?.value),valor=n($('calcValor')?.value),un=$('calcUnidade')?.value||'L',qtd=area*dose,total=qtd*valor,ha=area>0?total/area:0;const falta=faltaProduto(),emb=Number($('calcEmb').value),comprar=compraCalculada(falta);
+function calcularProduto(){
+ const area=n($('calcArea').value),dose=n($('calcDose').value),valor=n($('calcValor').value);
+ const {un,item,falta,emb,exata,q}=previsaoCompraCalc();
  for(const opt of $('calcEmb').options)if(opt.value)opt.textContent=opt.value+' '+un;
- const resumoEmb=emb&&falta!==null?'<div><b>COMPRAR: '+quantidadeCalc(comprar)+' '+un+'</b> ('+(comprar/emb)+' × '+emb+' '+un+')</div>':'';
- $('rotuloTenho').textContent='Já tenho ('+un+')';if($('calcResultado'))$('calcResultado').innerHTML='<div><b>PRODUTO NECESSÁRIO:</b> '+quantidadeCalc(qtd)+' '+un+'</div><div style="color:#a53620"><b>FALTA:</b> '+(falta===null?'—':quantidadeCalc(falta)+' '+un)+'</div>'+resumoEmb+'<div><b>VALOR TOTAL:</b> '+brl(total)+'</div><div><b>VALOR/HA:</b> '+brl(ha)+'</div>'}function abrirManejoIntegrado(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));const a=$('areaManejoIntegrado'),m=$('menuPrincipalGastos');a.style.display='block';m.style.display='none';$('areaCompras').style.display='none';const frame=$('quadroManejoFrame');if(!frame.getAttribute('src'))frame.src='https://marcioespindolamge-star.github.io/quadro-manejo/?v=70';window.scrollTo(0,0)}
+ $('rotuloTenho').textContent='Já tenho ('+un+')';
+ const medida=v=>v===null?'—':quantidadeCalc(v)+' '+un;
+ const acumulado=item&&falta>0;
+ const embalagem=emb&&q>0?' ('+q/emb+' × '+emb+' '+un+')':'';
+ $('calcResultado').innerHTML='<div><b>PRODUTO NECESSÁRIO:</b> '+medida(area*dose)+'</div>'+
+  (acumulado?'<div>Falta acumulada sem arredondar: '+medida(exata)+'</div>':'')+
+  '<div style="color:#a53620"><b>'+(acumulado?'TOTAL A COMPRAR':'FALTA COMPRAR')+': '+medida(q)+embalagem+'</b></div>'+
+  '<div><b>VALOR DA COMPRA:</b> '+(q===null?'—':brl(q*valor))+'</div>'+
+  '<div><b>VALOR/HA:</b> '+brl(area>0?dose*valor:0)+'</div>';
+}
+function abrirManejoIntegrado(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));const a=$('areaManejoIntegrado'),m=$('menuPrincipalGastos');a.style.display='block';m.style.display='none';$('areaCompras').style.display='none';const frame=$('quadroManejoFrame');if(!frame.getAttribute('src'))frame.src='https://marcioespindolamge-star.github.io/quadro-manejo/?v=70';window.scrollTo(0,0)}
 function voltarManejoIntegrado(){$('areaManejoIntegrado').style.display='none';$('menuPrincipalGastos').style.display='flex';window.scrollTo(0,0)}
 function abrirCompras(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));var a=$('areaCompras'),m=$('menuPrincipalGastos');if(a)a.style.display='block';if(m)m.style.display='none';window.scrollTo(0,0)}function voltarMenuPrincipal(){if($('areaManejoIntegrado'))$('areaManejoIntegrado').style.display='none';var a=$('areaCompras'),m=$('menuPrincipalGastos');if(a)a.style.display='none';if(m)m.style.display='flex';window.scrollTo(0,0)}function voltarAcerto(){if($('acertoEditId').value)cancelarEdicaoGasto();document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));var a=$('areaCompras'),m=$('menuPrincipalGastos');if(a)a.style.display='none';if(m)m.style.display='flex';window.scrollTo(0,0)} function abrirAcerto(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='acerto'));mostrarAcertoPessoa($('acertoPessoa')?.value||'Marcio');window.scrollTo(0,0)}function mostrarAcertoPessoa(p){if($('acertoEditId').value&&$('acertoPessoa').value!==p)cancelarEdicaoGasto();$('conferenciaAcerto').style.display='none';document.querySelector('#acerto>.acerto-card').style.display='block';$('acertoPessoa').value=p;$('acertoTitulo').textContent=p==='Na Conta'?'GASTOS NA CONTA':'GASTOS DO '+p.toUpperCase();let cv=$('campoVencimentoAcerto'),v=$('acertoVencimento');if(cv)cv.style.display=p==='Na Conta'?'block':'none';if(v)v.required=p==='Na Conta';document.querySelectorAll('.acerto-tabs .btn').forEach((b,i)=>b.classList.toggle('pri',(i===0&&p==='Marcio')||(i===1&&p==='Alex')));renderAcerto()}function abrirCalculadoraAcerto(){abrirCalculadoraLocal('normal',true)}function receberValorCalculadoraAcerto(v){if(!Number.isFinite(v)||v<0)return;$('acertoValor').value='R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}function formatarValorAcerto(el){let d=String(el.value||'').replace(/\D/g,'');el.value=d?'R$ '+(Number(d)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):''}function valorAcertoNumero(v){return Number(String(v||'').replace(/[^0-9]/g,''))/100}function cancelarEdicaoGasto(){
  const form=$('fAcerto'),p=$('acertoPessoa').value;
