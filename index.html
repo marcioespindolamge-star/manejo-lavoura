@@ -629,7 +629,7 @@ body.modulo-manutencao-aberto header.topo-gastos{display:none!important}
 <div><label for="calcVez">Aplicação nº</label><input id="calcVez" type="number" min="1" step="1" value="1" oninput="atualizarAreaCalc()"></div>
 <div style="min-width:0"><label for="calcDesde">A partir de</label><input type="date" id="calcDesde" style="min-width:0;width:100%" onchange="atualizarAreaCalc()"></div></div>
 <details><summary id="calcResumoArea" style="cursor:pointer;color:#165337;font-weight:bold;font-size:13px;padding:8px 0"></summary><div id="calcPendentes" style="white-space:pre-line;font-size:13px"></div></details>
-</div><label for="calcArea">Área (ha)</label><input id="calcArea" type="number" step="any" min="0" oninput="calcularProduto()"><label>Dose por ha</label><div class="r2"><input id="calcDose" type="number" step=".001" min="0" oninput="calcularProduto()"><select id="calcUnidade" onchange="calcularProduto()"><option value="L">L/ha</option><option value="kg">KG/ha</option></select></div><div class="calcEstoqueValor"><div><label id="rotuloTenho" for="calcTenho">Já tenho (L)</label><input id="calcTenho" placeholder="0" type="number" min="0" step="any" oninput="calcularProduto()"></div><div><label for="calcValor">Valor unit. (R$)</label><input id="calcValor" placeholder="Opcional" type="number" step=".01" min="0" oninput="calcularProduto()"></div></div><div id="calcResultado" class="summary" style="margin-top:14px"><div><b>PRODUTO NECESSÁRIO:</b> 0</div><div><b>VALOR TOTAL:</b> R$ 0,00</div><div><b>VALOR/HA:</b> R$ 0,00</div></div>
+</div><label for="calcArea">Área (ha)</label><input id="calcArea" type="number" step="any" min="0" oninput="calcularProduto()"><div class="calcDoseLinha"><div><label for="calcDose">Dose por ha</label><input id="calcDose" type="number" step=".001" min="0" oninput="calcularProduto()"></div><div><label for="calcUnidade">Unidade</label><select id="calcUnidade" onchange="calcularProduto()"><option value="L">L/ha</option><option value="kg">KG/ha</option></select></div><div><label for="calcEmb">Embalagem</label><select id="calcEmb" onchange="calcularProduto()"><option value="">—</option><option value="1">1 L</option><option value="5">5 L</option><option value="10">10 L</option><option value="20">20 L</option></select></div></div><div class="calcEstoqueValor"><div><label id="rotuloTenho" for="calcTenho">Já tenho (L)</label><input id="calcTenho" placeholder="0" type="number" min="0" step="any" oninput="calcularProduto()"></div><div><label for="calcValor">Valor unit. (R$)</label><input id="calcValor" placeholder="Opcional" type="number" step=".01" min="0" oninput="calcularProduto()"></div></div><div id="calcResultado" class="summary" style="margin-top:14px"><div><b>PRODUTO NECESSÁRIO:</b> 0</div><div><b>VALOR TOTAL:</b> R$ 0,00</div><div><b>VALOR/HA:</b> R$ 0,00</div></div>
 <div class="calcBotoes"><button type="button" class="btn pri" onclick="incluirFalta()">Adicionar à lista</button><button type="button" class="btn" onclick="limparCalculo()">Limpar</button></div>
 <p id="avisoFaltasCalc" role="alert" hidden style="color:#982816;font-size:13px">Não foi possível acessar a lista salva neste aparelho. As alterações podem se perder ao sair.</p><div id="painelFaltas" hidden><h3 class="subhead">PRODUTOS QUE FALTAM</h3><div id="itensFaltantes"></div>
 <div class="calcBotoes"><a class="btn pri" id="whatsFaltas" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a><button type="button" class="btn" onclick="limparFaltas()">Limpar lista</button></div></div>
@@ -666,6 +666,10 @@ function atualizarAreaCalc(){
  $('calcPendentes').textContent=[desde?'Desde '+fmt(desde):'Todo o histórico',...pendentes.map(a=>a.nome+' — '+quantidadeCalc(a.ha)+' ha')].join('\n');
  calcularProduto();
 }
+function compraCalculada(falta){
+ const tamanho=Number($('calcEmb').value);
+ return falta===null||!tamanho?falta:Math.ceil(falta/tamanho)*tamanho;
+}
 function faltaProduto(){
  const a=$('calcArea'),d=$('calcDose'),t=$('calcTenho');
  if([a,d,t].some(el=>!el.validity.valid)||!(+a.value>0&&+d.value>0))return null;
@@ -700,11 +704,11 @@ function quantidadeCalc(v){return v.toLocaleString('pt-BR',{maximumFractionDigit
 function limparCalculo(manterArea=false){
  for(const id of ['calcNome','calcDose','calcTenho','calcValor'])$(id).value='';
  if(!manterArea){$('calcTipo').value='';$('calcDesde').value='';$('calcVez').value='1';$('calcArea').value='';atualizarAreaCalc()}
- $('calcUnidade').value='L';
+ $('calcUnidade').value='L';$('calcEmb').value='';
  calcularProduto();$('calcNome').focus();
 }
 function incluirFalta(){
- const nome=$('calcNome').value.trim().replace(/\s+/g,' '),q=faltaProduto(),un=$('calcUnidade').value;
+ const nome=$('calcNome').value.trim().replace(/\s+/g,' '),q=compraCalculada(faltaProduto()),un=$('calcUnidade').value;
  if(!nome){$('calcNome').focus();return alert('Informe o nome do produto.')}
  if(q===null)return alert('Confira área, dose e quantidade disponível.');
  if(!q)return alert('A quantidade disponível é suficiente.');
@@ -719,17 +723,11 @@ function editarFalta(item,div){
  const {nome,q,un}=item;
  const painel=document.createElement('div');
  painel.className='editar-falta';
- painel.innerHTML='<b></b><label for="novaQtdFalta"></label><input id="novaQtdFalta" inputmode="decimal" type="text" autocomplete="off"><small>Arredondar para cima por embalagem</small><div class="embalagens"></div><div class="calcBotoes"><button type="button" class="btn pri">Salvar</button><button type="button" class="btn">Cancelar</button></div>';
+ painel.innerHTML='<b></b><label for="novaQtdFalta"></label><input id="novaQtdFalta" inputmode="decimal" type="text" autocomplete="off"><div class="calcBotoes"><button type="button" class="btn pri">Salvar</button><button type="button" class="btn">Cancelar</button></div>';
  painel.querySelector('b').textContent=nome+' — '+quantidadeCalc(q)+' '+un;
  painel.querySelector('label').textContent='Quantidade a comprar ('+un+')';
  const campo=painel.querySelector('input');
  campo.value=String(q).replace('.',',');
- for(const tamanho of [5,10,20]){
-  const botao=document.createElement('button');
-  botao.type='button';botao.className='btn';botao.textContent=tamanho+' '+un;
-  botao.onclick=()=>{campo.value=String(Math.ceil(q/tamanho)*tamanho)};
-  painel.querySelector('.embalagens').appendChild(botao);
- }
  const [salvar,cancelar]=painel.querySelectorAll('.calcBotoes button');
  salvar.onclick=()=>{
   const valor=campo.value.trim().replace(',','.'),total=Number(valor);
@@ -765,7 +763,10 @@ function mostrarFaltas(){
  $('whatsFaltas').href='https://wa.me/?text='+encodeURIComponent(['*Produtos que faltam*',...linhas].join('\n'));
 }
 function limparFaltas(){if(confirm('Limpar toda a lista de produtos que faltam?')){faltantesCalc.length=0;salvarFaltasCalc()}}
-function calcularProduto(){let area=n($('calcArea')?.value),dose=n($('calcDose')?.value),valor=n($('calcValor')?.value),un=$('calcUnidade')?.value||'L',qtd=area*dose,total=qtd*valor,ha=area>0?total/area:0;const falta=faltaProduto();$('rotuloTenho').textContent='Já tenho ('+un+')';if($('calcResultado'))$('calcResultado').innerHTML='<div><b>PRODUTO NECESSÁRIO:</b> '+quantidadeCalc(qtd)+' '+un+'</div><div style="color:#a53620"><b>FALTA:</b> '+(falta===null?'—':quantidadeCalc(falta)+' '+un)+'</div><div><b>VALOR TOTAL:</b> '+brl(total)+'</div><div><b>VALOR/HA:</b> '+brl(ha)+'</div>'}function abrirManejoIntegrado(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));const a=$('areaManejoIntegrado'),m=$('menuPrincipalGastos');a.style.display='block';m.style.display='none';$('areaCompras').style.display='none';const frame=$('quadroManejoFrame');if(!frame.getAttribute('src'))frame.src='https://marcioespindolamge-star.github.io/quadro-manejo/?v=70';window.scrollTo(0,0)}
+function calcularProduto(){let area=n($('calcArea')?.value),dose=n($('calcDose')?.value),valor=n($('calcValor')?.value),un=$('calcUnidade')?.value||'L',qtd=area*dose,total=qtd*valor,ha=area>0?total/area:0;const falta=faltaProduto(),emb=Number($('calcEmb').value),comprar=compraCalculada(falta);
+ for(const opt of $('calcEmb').options)if(opt.value)opt.textContent=opt.value+' '+un;
+ const resumoEmb=emb&&falta!==null?'<div><b>COMPRAR: '+quantidadeCalc(comprar)+' '+un+'</b> ('+(comprar/emb)+' × '+emb+' '+un+')</div>':'';
+ $('rotuloTenho').textContent='Já tenho ('+un+')';if($('calcResultado'))$('calcResultado').innerHTML='<div><b>PRODUTO NECESSÁRIO:</b> '+quantidadeCalc(qtd)+' '+un+'</div><div style="color:#a53620"><b>FALTA:</b> '+(falta===null?'—':quantidadeCalc(falta)+' '+un)+'</div>'+resumoEmb+'<div><b>VALOR TOTAL:</b> '+brl(total)+'</div><div><b>VALOR/HA:</b> '+brl(ha)+'</div>'}function abrirManejoIntegrado(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));const a=$('areaManejoIntegrado'),m=$('menuPrincipalGastos');a.style.display='block';m.style.display='none';$('areaCompras').style.display='none';const frame=$('quadroManejoFrame');if(!frame.getAttribute('src'))frame.src='https://marcioespindolamge-star.github.io/quadro-manejo/?v=70';window.scrollTo(0,0)}
 function voltarManejoIntegrado(){$('areaManejoIntegrado').style.display='none';$('menuPrincipalGastos').style.display='flex';window.scrollTo(0,0)}
 function abrirCompras(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));var a=$('areaCompras'),m=$('menuPrincipalGastos');if(a)a.style.display='block';if(m)m.style.display='none';window.scrollTo(0,0)}function voltarMenuPrincipal(){if($('areaManejoIntegrado'))$('areaManejoIntegrado').style.display='none';var a=$('areaCompras'),m=$('menuPrincipalGastos');if(a)a.style.display='none';if(m)m.style.display='flex';window.scrollTo(0,0)}function voltarAcerto(){if($('acertoEditId').value)cancelarEdicaoGasto();document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='produtos'));var a=$('areaCompras'),m=$('menuPrincipalGastos');if(a)a.style.display='none';if(m)m.style.display='flex';window.scrollTo(0,0)} function abrirAcerto(){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='acerto'));mostrarAcertoPessoa($('acertoPessoa')?.value||'Marcio');window.scrollTo(0,0)}function mostrarAcertoPessoa(p){if($('acertoEditId').value&&$('acertoPessoa').value!==p)cancelarEdicaoGasto();$('conferenciaAcerto').style.display='none';document.querySelector('#acerto>.acerto-card').style.display='block';$('acertoPessoa').value=p;$('acertoTitulo').textContent=p==='Na Conta'?'GASTOS NA CONTA':'GASTOS DO '+p.toUpperCase();let cv=$('campoVencimentoAcerto'),v=$('acertoVencimento');if(cv)cv.style.display=p==='Na Conta'?'block':'none';if(v)v.required=p==='Na Conta';document.querySelectorAll('.acerto-tabs .btn').forEach((b,i)=>b.classList.toggle('pri',(i===0&&p==='Marcio')||(i===1&&p==='Alex')));renderAcerto()}function abrirCalculadoraAcerto(){abrirCalculadoraLocal('normal',true)}function receberValorCalculadoraAcerto(v){if(!Number.isFinite(v)||v<0)return;$('acertoValor').value='R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}function formatarValorAcerto(el){let d=String(el.value||'').replace(/\D/g,'');el.value=d?'R$ '+(Number(d)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):''}function valorAcertoNumero(v){return Number(String(v||'').replace(/[^0-9]/g,''))/100}function cancelarEdicaoGasto(){
  const form=$('fAcerto'),p=$('acertoPessoa').value;
@@ -1182,6 +1183,9 @@ function voltarManutencaoIntegrada(){
 #calcule .calcBotoes,#itensFaltantes>div{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}
 #calcule .calcBotoes .btn,#itensFaltantes .btn{width:auto;height:auto;min-height:34px;display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;font-size:12px;text-decoration:none}
 #calcule .calcBotoes .pri{flex:1;color:white;background:#175337;border-radius:8px;text-align:center}
+#calcule .calcDoseLinha{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.15fr);gap:6px;align-items:end}
+#calcule .calcDoseLinha label{display:block;font-size:clamp(10px,3vw,12px)}
+#calcule .calcDoseLinha :is(input,select){min-width:0;width:100%;box-sizing:border-box;height:38px;padding:4px;font-size:16px;margin:0}
 #calcule .calcEstoqueValor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
 #calcule .calcEstoqueValor label{font-size:12px;display:block}
 #calcule .calcEstoqueValor input{width:100%;min-width:0;box-sizing:border-box}
@@ -1200,12 +1204,12 @@ function voltarManutencaoIntegrada(){
  #calcule #itensFaltantes .acoes-falta{grid-column:2;grid-row:1/3}
  #calcule #calcResultado{margin-top:8px!important}
 }
-#itensFaltantes .acoes-falta,#itensFaltantes .embalagens{display:flex;align-items:center;gap:5px}
+#itensFaltantes .acoes-falta{display:flex;align-items:center;gap:5px}
 #itensFaltantes .editar-falta{grid-column:1/-1;min-width:0;padding:8px;background:#f1f7f3;border-radius:8px}
 #itensFaltantes .editar-falta input{font-size:16px;width:100%;box-sizing:border-box}
 #itensFaltantes .editar-falta small{display:block;margin:8px 0 5px}
-#itensFaltantes .embalagens button{flex:1}
-#itensFaltantes .acoes-falta button:first-child,#itensFaltantes .embalagens button{color:#185338;background:white;border:1px solid #b7cebf}
+
+#itensFaltantes .acoes-falta button:first-child{color:#185338;background:white;border:1px solid #b7cebf}
 #calcLocalBox{background:#f3f7f4;border-radius:14px;padding:16px;width:min(560px,100%);max-height:90dvh;overflow:auto;box-sizing:border-box}
 #calcLocalBox .calc-local-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
 #calcLocalBox .calc-local-tabs{display:flex;gap:8px;margin-bottom:14px}
