@@ -1475,6 +1475,12 @@ form.onsubmit=e=>{
 #nfeDialog :is(select,input,textarea){width:100%;min-width:0;font:16px Arial;padding:7px 5px;height:auto;min-height:38px;border:1px solid #bbcec1;background:white;border-radius:7px;color:#183e2b;margin:4px 0}
 #nfeDialog .nfe-clipboard{border:1px solid #cee1d4;border-radius:9px;padding:8px;margin:10px 0;background:#fff}
 #nfeDialog #nfeTextoColado{display:block;resize:vertical;min-height:54px;max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+#nfeDialog .nfe-bag-opcoes{background:#edf6ec;border:1px solid #cee1d4;border-radius:8px;padding:8px;margin:8px 0}
+#nfeDialog .nfe-bag-toggle{display:flex;align-items:center;gap:8px;font-size:13px;margin:0}
+#nfeDialog .nfe-bag-toggle input{width:20px;min-width:20px;height:20px;min-height:20px;margin:0;accent-color:#205b38}
+#nfeDialog .nfe-bag-resumo{margin:4px 0 0;color:#205b38;font-size:12px;font-weight:700}
+#nfeDialog .nfe-bag-invalida .nfe-bag-resumo{color:#a41d1d}
+#nfeDialog .nfe-bag-opcoes input[readonly],#nfeDialog input[readonly]{background:#f2f5f2}
 #nfeDialog .btn{width:auto;min-width:0;min-height:36px;height:auto;padding:8px;font-size:12px}
 #nfeDialog :disabled{opacity:.6}
 #nfeDialog p,#nfeDialog small{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
@@ -1513,6 +1519,14 @@ form.onsubmit=e=>{
 <template id="nfeModelo"><article>
 <small class="nfe-origem"></small>
 <label>Produto<input data-k="nome" list="nfeCatalogo" required></label>
+<div class="nfe-bag-opcoes" hidden>
+<label class="nfe-bag-toggle"><input type="checkbox" data-k="converterBag"> Converter sacos em BAG</label>
+<div class="nfe-grid nfe-bag-pesos" hidden>
+<label>KG por saco<input data-k="pesoSaco" type="number" min="0.001" step="any" value="50"></label>
+<label>KG por BAG<input data-k="pesoBag" type="number" min="0.001" step="any" value="1000"></label>
+</div>
+<p class="nfe-bag-resumo" role="status"></p>
+</div>
 <div class="nfe-grid">
 <label>Quantidade<input data-k="qtd" type="number" min="0.00000001" step="any" required></label>
 <label>Tipo<select data-k="tipo" required><option value="">Selecione…</option><option value="embalagem">BLD</option><option value="und">UND</option><option value="bag">BAG</option></select></label>
@@ -1578,7 +1592,7 @@ function rowVal(el,k){return el.querySelector('[data-k="'+k+'"]').value}
 function rowInput(el,k){return el.querySelector('[data-k="'+k+'"]')}
 function duplicate(key){return db.compras.some(c=>c.nfeChave===key)}
 function readRow(el){
- return {item:el.dataset.item,nome:rowVal(el,'nome').trim(),un:rowVal(el,'un'),tipo:rowVal(el,'tipo'),cat:rowVal(el,'cat'),qtd:+rowVal(el,'qtd'),conteudo:+rowVal(el,'conteudo'),valor:+rowVal(el,'valor'),unidadeOriginal:el.dataset.unit};
+ return {item:el.dataset.item,nome:rowVal(el,'nome').trim(),un:rowVal(el,'un'),tipo:rowVal(el,'tipo'),cat:rowVal(el,'cat'),qtd:+rowVal(el,'qtd'),conteudo:+rowVal(el,'conteudo'),valor:+rowVal(el,'valor'),unidadeOriginal:el.dataset.unit,qtdOriginal:Number(el.dataset.qtdOriginal),precoOriginal:Number(el.dataset.precoOriginal),conversaoBag:rowInput(el,'converterBag').checked?{kgPorSaco:+rowVal(el,'pesoSaco'),kgPorBag:+rowVal(el,'pesoBag')}:null};
 }
 function update(){
  if(!nota){submit.disabled=true;return}
@@ -1589,14 +1603,24 @@ function update(){
   const r=readRow(el);
   el.querySelector('output').textContent=r.conteudo>0&&r.qtd>0&&r.un?'Quantidade total: '+(r.qtd*r.conteudo).toLocaleString('pt-BR',{maximumFractionDigits:6})+' '+(r.un==='kg'?'KG':'L'):'Confira a quantidade, medida e conteúdo.';
  }
- const dup=duplicate(nota.key);
+ const dup=duplicate(nota.key),bagInvalid=[...items.children].some(el=>el.classList.contains('nfe-bag-invalida'));
  if(dup)status.textContent='Esta NF-e já foi importada. Não será cadastrada novamente.';
+ else if(bagInvalid)status.textContent='Confira os pesos da conversão. O total em KG deve corresponder a uma quantidade inteira de BAGs, sem arredondamento.';
  else status.textContent=diff?'A soma dos produtos difere do valor da NF-e. Ajuste os totais de cada produto para incluir eventuais descontos, frete ou outros acréscimos.':'Revise os dados e preencha os campos que faltam.';
- submit.disabled=busy||dup||!rows.length||diff!==0;
+ submit.disabled=busy||dup||bagInvalid||!rows.length||diff!==0;
 }
+// Conversão de uma unidade fiscal SC em embalagens físicas BAG sem alterar o valor da nota.
+function conversaoSacoBag(qtd,pesoSaco,pesoBag,valor){
+ if(![qtd,pesoSaco,pesoBag].every(v=>Number.isFinite(v)&&v>0)||!Number.isFinite(valor)||valor<0)return null;
+ const kg=qtd*pesoSaco,bruto=kg/pesoBag,bags=Math.round(bruto);
+ if(!Number.isFinite(kg)||!Number.isSafeInteger(bags)||bags<1||Math.abs(bruto-bags)>1e-8)return null;
+ return {kg,bags,preco:valor/bags};
+}
+function unidadeSaco(u){return ['SC','SAC','SACO','SACOS'].includes(u)}
+function nomeBag(n){return /\b(?:BIG[\s-]*)?BAGS?\b/i.test(n)}
 function addRow(x){
  const el=$id('nfeModelo').content.firstElementChild.cloneNode(true);
- el.dataset.item=x.item;el.dataset.unit=x.unit;
+ el.dataset.item=x.item;el.dataset.unit=x.unit;el.dataset.qtdOriginal=x.qty;el.dataset.precoOriginal=x.price;
  el.querySelector('.nfe-origem').textContent='NF-e: '+x.qty.toLocaleString('pt-BR')+' '+x.unit+' × '+money(x.price)+' = '+money(x.total);
  const cat=rowInput(el,'cat');
  cat.replaceChildren(new Option('Selecione…',''),...Array.from($id('proCat').options,o=>new Option(o.text,o.value)));
@@ -1618,10 +1642,48 @@ function addRow(x){
   if(!cat.value&&/CLORETO DE POT[AÁ]SSIO|FERTILIZANTE|UREIA/.test(rowVal(el,'nome').toUpperCase()))cat.value='FERTILIZANTE';
  }
  useExisting();
- rowInput(el,'nome').addEventListener('change',()=>{useExisting();update()});
+ rowInput(el,'nome').addEventListener('change',()=>{useExisting();if(bagToggle.checked)aplicarBag();update()});
  el.querySelector('.nfe-conversao').textContent=measure?'A unidade comercial da nota já é em '+(measure==='kg'?'KG':'L')+'.':'Unidade comercial na nota: '+x.unit+'. Confirme o tipo, a quantidade de embalagens e informe o conteúdo real em L/KG.';
+ const bagToggle=rowInput(el,'converterBag'),bagBox=el.querySelector('.nfe-bag-opcoes'),bagFields=el.querySelector('.nfe-bag-pesos'),bagSummary=el.querySelector('.nfe-bag-resumo');
+ bagBox.hidden=!unidadeSaco(x.unit);
+ bagToggle.checked=unidadeSaco(x.unit)&&nomeBag(x.name);
+ function aplicarBag(){
+  const active=bagToggle.checked;
+  bagFields.hidden=!active;
+  ['pesoSaco','pesoBag'].forEach(k=>{rowInput(el,k).disabled=!active;rowInput(el,k).required=active});
+  rowInput(el,'qtd').readOnly=rowInput(el,'conteudo').readOnly=active;
+  rowInput(el,'tipo').disabled=rowInput(el,'un').disabled=active;
+  el.classList.remove('nfe-bag-invalida');
+  if(!active){bagSummary.textContent='';return}
+  const pesoSaco=+rowVal(el,'pesoSaco'),pesoBag=+rowVal(el,'pesoBag'),valor=+rowVal(el,'valor');
+  const r=conversaoSacoBag(x.qty,pesoSaco,pesoBag,valor);
+  rowInput(el,'tipo').value='bag';rowInput(el,'un').value='kg';
+  rowInput(el,'conteudo').value=pesoBag>0?pesoBag:'';
+  el.querySelector('.nfe-conversao').textContent='A quantidade em sacos da NF-e foi convertida em BAGs. Confira os pesos.';
+  if(!r){
+   el.classList.add('nfe-bag-invalida');rowInput(el,'qtd').value='';rowInput(el,'preco').value='';
+   bagSummary.textContent='A quantidade não fecha em BAGs inteiros. Corrija os pesos ou desmarque a conversão para cadastrar manualmente.';
+   return;
+  }
+  rowInput(el,'qtd').value=r.bags;
+  rowInput(el,'preco').value=Number(r.preco.toFixed(10));
+  const fmtKg=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:6});
+  bagSummary.textContent=fmtKg(x.qty)+' '+x.unit+' × '+fmtKg(pesoSaco)+' KG = '+fmtKg(r.kg)+' KG → '+fmtKg(r.bags)+' BAG(s) de '+fmtKg(pesoBag)+' KG.';
+ }
+ aplicarBag();
  el.addEventListener('input',e=>{
   const k=e.target.dataset.k;
+  if(k==='converterBag'){
+   if(!bagToggle.checked){
+    rowInput(el,'qtd').value=x.qty;rowInput(el,'tipo').value='und';rowInput(el,'conteudo').value='';
+    rowInput(el,'preco').value=Number((+rowVal(el,'valor')/x.qty).toFixed(10));
+    rowInput(el,'un').value='';useExisting();
+    el.querySelector('.nfe-conversao').textContent='Unidade comercial na nota: '+x.unit+'. Informe a embalagem real.';
+   }
+   aplicarBag();update();return;
+  }
+  if(k==='pesoSaco'||k==='pesoBag'){if(bagToggle.checked)aplicarBag();update();return;}
+
   if(k==='qtd'||k==='preco'){
    const q=+rowVal(el,'qtd'), p=+rowVal(el,'preco');
    if(Number.isFinite(q*p))rowInput(el,'valor').value=(cents(q*p)/100).toFixed(2);
@@ -1752,7 +1814,7 @@ form.addEventListener('submit',e=>{
   if(!p){p={id:uid(),nome:x.nome,unidade:x.un,categoria:x.cat};produtos.push(p)}
   const valorTotal=cents(x.valor)/100;
   if(db.compras.some(c=>c.produtoId===p.id&&c.data===date&&+c.qtd===x.qtd&&cents(+c.valorTotal)===cents(x.valor)))repeated=true;
-  compras.push({id:uid(),produtoId:p.id,data:date,fornecedor:supplier,qtd:x.qtd,valorTotal,doseHa:0,valorHa:0,conteudoEmbalagem:x.conteudo,tipoPreco:x.tipo,nfeChave:nota.key,nfeNumero:nota.nf,nfeItem:x.item,nfeUnidadeOriginal:x.unidadeOriginal,nfeParcelas:parts});
+  compras.push({id:uid(),produtoId:p.id,data:date,fornecedor:supplier,qtd:x.qtd,valorTotal,doseHa:0,valorHa:0,conteudoEmbalagem:x.conteudo,tipoPreco:x.tipo,nfeChave:nota.key,nfeNumero:nota.nf,nfeItem:x.item,nfeUnidadeOriginal:x.unidadeOriginal,nfeQtdOriginal:x.qtdOriginal,nfePrecoOriginal:x.precoOriginal,nfeConversaoBag:x.conversaoBag,nfeParcelas:parts});
  }
  if(cents(compras.reduce((t,x)=>t+x.valorTotal,0))!==cents(nota.total))return alert('O valor total das compras não corresponde à NF-e.');
  const aviso=repeated?'Há compras semelhantes já cadastradas. Confira para evitar duplicidade.\n\n':'';
