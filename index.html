@@ -1472,7 +1472,9 @@ form.onsubmit=e=>{
 #nfeDialog .nfe-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:8px 0}
 #nfeDialog .nfe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #nfeDialog label{display:block;font-size:12px;font-weight:700;margin:5px 0 0;min-width:0}
-#nfeDialog :is(select,input){width:100%;min-width:0;font:16px Arial;padding:7px 5px;height:auto;min-height:38px;border:1px solid #bbcec1;background:white;border-radius:7px;color:#183e2b;margin:4px 0}
+#nfeDialog :is(select,input,textarea){width:100%;min-width:0;font:16px Arial;padding:7px 5px;height:auto;min-height:38px;border:1px solid #bbcec1;background:white;border-radius:7px;color:#183e2b;margin:4px 0}
+#nfeDialog .nfe-clipboard{border:1px solid #cee1d4;border-radius:9px;padding:8px;margin:10px 0;background:#fff}
+#nfeDialog #nfeTextoColado{display:block;resize:vertical;min-height:54px;max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 #nfeDialog .btn{width:auto;min-width:0;min-height:36px;height:auto;padding:8px;font-size:12px}
 #nfeDialog :disabled{opacity:.6}
 #nfeDialog p,#nfeDialog small{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
@@ -1488,7 +1490,12 @@ form.onsubmit=e=>{
 </style>
 <dialog id="nfeDialog" aria-labelledby="nfeTitulo">
 <div class="nfe-row"><b id="nfeTitulo">IMPORTAR XML DA NF-e</b><button class="btn" id="nfeVoltar" type="button">← Voltar</button></div>
-<label>Arquivo XML da nota fiscal<input type="file" id="nfeArquivo" accept=".xml,application/xml,text/xml"></label>
+<label>Selecionar arquivo XML<input type="file" id="nfeArquivo" accept=".xml,application/xml,text/xml"></label>
+<div class="nfe-clipboard">
+<div class="nfe-row"><label for="nfeTextoColado" style="margin:0">OU COLE O XML COPIADO</label><button type="button" id="nfeColar" class="btn pri">COLAR XML</button></div>
+<textarea id="nfeTextoColado" rows="2" placeholder="Toque e segure para colar do Hotmail" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<div class="nfe-row" style="justify-content:flex-end;margin:3px 0"><button type="button" id="nfeLerColado" class="btn">LER XML</button></div>
+</div>
 <p id="nfeStatus" role="status" aria-live="polite"></p>
 <form id="nfeForm">
 <div id="nfePrevia" hidden>
@@ -1634,7 +1641,7 @@ function addPart(part){
  installments.append(el);
 }
 function reset(){
- nota=null;preview.hidden=true;items.replaceChildren();installments.replaceChildren();file.value='';status.textContent='';submit.disabled=true;
+ nota=null;preview.hidden=true;items.replaceChildren();installments.replaceChildren();file.value='';$id('nfeTextoColado').value='';status.textContent='';submit.disabled=true;
 }
 button.onclick=()=>{
  if(!nota)reset();
@@ -1643,27 +1650,88 @@ button.onclick=()=>{
  modal.showModal();update();
 };
 $id('nfeVoltar').onclick=()=>modal.close();
-file.addEventListener('change',async()=>{
- const selected=file.files[0];file.value='';
- if(!selected||busy)return;
- if(nota&&!confirm('Substituir a prévia atual?'))return;
- if(selected.size>10*1024*1024){status.textContent='O arquivo é muito grande. Selecione um XML de até 10 MB.';return}
- busy=true;status.textContent='Lendo XML…';submit.disabled=true;
+const clipboardField=$id('nfeTextoColado'),pasteButton=$id('nfeColar'),readButton=$id('nfeLerColado');
+const MAX_XML=10*1024*1024;
+const pasteHelp='Não consegui receber o XML completo. No iPhone, mantenha o dedo no campo e toque em Colar. Se aparecer só o nome do arquivo, use Visualizar no e-mail para copiar o conteúdo ou selecione o arquivo XML.';
+function focusPaste(message=pasteHelp){
+ status.textContent=message;
+ clipboardField.focus();
+}
+async function readBlob(blob){
+ if(blob.size>MAX_XML)throw Error('O arquivo é muito grande. Selecione um XML de até 10 MB.');
+ const bytes=await blob.arrayBuffer();
+ const head=new TextDecoder('utf-8').decode(bytes.slice(0,200)),decl=head.match(/encoding\s*=\s*["']([^"']+)["']/i);
+ return new TextDecoder(decl?decl[1]:'utf-8',{fatal:true}).decode(bytes);
+}
+async function importNFe(source){
+ if(!source||busy)return;
+ busy=true;status.textContent='Lendo XML…';submit.disabled=true;pasteButton.disabled=true;readButton.disabled=true;
+ let failure='';
  try{
-  const bytes=await selected.arrayBuffer();
-  // NF-e normalmente é UTF-8; respeita o encoding declarado quando disponível.
-  const head=new TextDecoder('utf-8').decode(bytes.slice(0,200)),decl=head.match(/encoding\s*=\s*["']([^"']+)["']/i);
-  const next=parseNFe(new TextDecoder(decl?decl[1]:'utf-8',{fatal:true}).decode(bytes));
-  reset();nota=next;
+  const raw=typeof source==='string'?source:await readBlob(source);
+  if(raw.length>MAX_XML)throw Error('O XML é muito grande. O limite é de 10 MB.');
+  if(!raw.trim().startsWith('<'))throw Error('Foi recebido apenas texto, nome ou endereço do arquivo, não o conteúdo XML. '+pasteHelp);
+  const next=parseNFe(raw);
+  if(nota&&!confirm('Substituir a prévia atual?'))return;
+  reset();nota=next;clipboardField.value='';
   $id('nfeNumero').textContent='NF-e nº '+next.nf;
   $id('nfeTotal').textContent=money(next.total);
   $id('nfeData').value=next.date;
   $id('nfeFornecedor').value=next.supplier;
   next.rows.forEach(addRow);next.parts.forEach(addPart);$id('nfeSemParcelas').hidden=!!next.parts.length;
   preview.hidden=false;
- }catch(err){reset();status.textContent=err.message||'Falha ao ler o arquivo XML.'}
- finally{busy=false;if(nota)update()}
+ }catch(err){failure=err.message||'Falha ao ler o XML.'}
+ finally{
+  busy=false;pasteButton.disabled=false;readButton.disabled=false;
+  if(nota)update();
+  if(failure)status.textContent=failure;
+ }
+}
+function pastedFile(data){
+ const files=[...Array.from(data?.files||[]),...Array.from(data?.items||[]).filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean)];
+ return files.find(f=>/\.xml$/i.test(f.name||'')||/^(?:application|text)\/xml(?:;|$)/i.test(f.type||''))||null;
+}
+file.addEventListener('change',()=>{
+ const selected=file.files[0];file.value='';
+ if(selected)importNFe(selected);
 });
+clipboardField.addEventListener('paste',e=>{
+ const data=e.clipboardData;
+ if(!data)return;
+ const attachment=pastedFile(data),raw=data.getData('text/plain');
+ if(attachment||raw){
+  e.preventDefault();
+  if(attachment)importNFe(attachment);
+  else{clipboardField.value=raw;importNFe(raw)}
+ }else if(data.files.length||data.items.length){
+  e.preventDefault();focusPaste(pasteHelp);
+ }
+});
+readButton.onclick=()=>{
+ const raw=clipboardField.value.trim();
+ if(raw)importNFe(raw);
+ else focusPaste('Copie o XML no Hotmail e cole neste campo.');
+};
+pasteButton.onclick=async()=>{
+ if(busy)return;
+ // Explicit user gesture required by Safari and other browsers.
+ // The native paste action in the field remains available if the API is blocked.
+ if(!navigator.clipboard){focusPaste();return}
+ try{
+  let attachment=null,raw='';
+  if(typeof navigator.clipboard.read==='function'){
+   const contents=await navigator.clipboard.read();
+   for(const item of contents){
+    const xmlType=item.types.find(t=>/^(?:web )?(?:application|text)\/xml(?:;|$)/i.test(t));
+    if(xmlType){attachment=await item.getType(xmlType);break}
+    if(!raw&&item.types.includes('text/plain'))raw=await (await item.getType('text/plain')).text();
+   }
+  }else if(typeof navigator.clipboard.readText==='function')raw=await navigator.clipboard.readText();
+  if(attachment){await importNFe(attachment);return}
+  if(raw){clipboardField.value=raw;await importNFe(raw);return}
+  focusPaste();
+ }catch(err){focusPaste()}
+};
 form.addEventListener('input',update);
 form.addEventListener('submit',e=>{
  e.preventDefault();update();
