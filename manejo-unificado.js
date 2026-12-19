@@ -44,13 +44,15 @@ function mostrar(){
  host.innerHTML='<div class="no-print" style="margin-bottom:10px"><button class="btn" onclick="voltarManejoIntegrado()">← VOLTAR</button></div>'+
  '<h2>MANEJO DAS LAVOURAS</h2><p style="font-size:13px">Registros armazenados no GASTOS. O manejo não desconta produtos nem controla estoque.</p>'+
  '<div class="card" style="padding:12px;margin-bottom:12px"><h3>NOVO MANEJO / EDITAR</h3><form id="miForm"><div class="r2"><div><label>Lavoura</label><select id="miArea" required></select></div><div><label>Data</label><input id="miDia" type="date" required></div></div>'+
- '<div class="r2"><div><label>Tipo de manejo</label><select id="miTipo"><option>Manejo de inverno</option><option>Dessecação</option><option>Plantio</option><option>Adubação</option><option>Capina</option><option>Fungicida</option><option>Herbicida</option><option>Inseticida</option><option>Colheita</option><option>Outro</option></select></div><div><label>Observação</label><input id="miObs"></div></div>'+
+ '<div class="r2"><div><div class="mi-tipo-top"><label for="miTipo">Tipo de manejo</label><button type="button" class="btn" id="miConfigProdutos" aria-label="Configurar produtos deste tipo de manejo">⚙ Configurar</button></div><select id="miTipo"><option>Manejo de inverno</option><option>Dessecação</option><option>Plantio</option><option>Adubação</option><option>Capina</option><option>Fungicida</option><option>Herbicida</option><option>Inseticida</option><option>Colheita</option><option>Outro</option></select><small id="miProdutoInfo" aria-live="polite"></small></div><div><label>Observação</label><input id="miObs"></div></div>'+
  '<div id="miProdutos"></div><div class="actions"><button type="button" class="btn" id="miAdd">+ PRODUTO</button><button class="btn pri" type="submit">SALVAR MANEJO</button><button type="button" class="btn" id="miCancel">CANCELAR</button></div></form></div>'+
  '<div class="card" style="padding:12px;margin-bottom:12px"><h3>REGISTROS</h3><div id="miLista"></div></div>'+
  '<details class="card" style="padding:12px"><summary style="cursor:pointer;font-weight:bold">IMPORTAR MANEJOS ANTIGOS (UMA VEZ)</summary><p style="font-size:13px">Para preservar o histórico do Firebase antigo, informe o acesso do MANEJO uma única vez. Os documentos serão copiados pelo ID original. Nenhum registro antigo será apagado.</p><form id="miImport"><label>E-mail do MANEJO</label><input id="miEmail" type="email" required autocomplete="username"><label>Senha do MANEJO</label><input id="miSenha" type="password" required autocomplete="current-password"><button class="btn pri" type="submit">IMPORTAR REGISTROS</button></form><p id="miImportStatus" role="status"></p></details>';
  $('miArea').innerHTML=db.lavouras.map(l=>'<option value="'+esc(l.id)+'">'+esc(caixaAlta(l.nome))+' — '+num(l.area)+' ha</option>').join('');
  $('miDia').value=new Date().toISOString().slice(0,10);
  $('miAdd').onclick=()=>addProduto();
+ $('miConfigProdutos').onclick=configurarProdutosMI;
+ $('miTipo').onchange=atualizarProdutosTipoMI;
  $('miCancel').onclick=limpar;
  $('miForm').onsubmit=salvarManejo;
  if($('miImport'))$('miImport').onsubmit=importar;
@@ -66,30 +68,130 @@ function produtosCompradosMI(){
  }
  return [...unicos.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
 }
+function chaveProdutoMI(nome,un){
+ return JSON.stringify([norm(nome),unidade(un)]);
+}
+function filtroTipoMI(tipo=$('miTipo')?.value){
+ const lista=db.manejoProdutosPorTipo?.[norm(tipo)];
+ return Array.isArray(lista)?new Set(lista):null;
+}
+function catalogoTipoMI(tipo=$('miTipo')?.value){
+ const todos=produtosCompradosMI(),filtro=filtroTipoMI(tipo);
+ return filtro===null?todos:todos.filter(p=>filtro.has(chaveProdutoMI(p.nome,p.unidade)));
+}
+function atualizarEstadoFiltroMI(){
+ const info=$('miProdutoInfo');if(!info)return;
+ const todos=produtosCompradosMI(),tipo=$('miTipo')?.value,filtro=filtroTipoMI(tipo);
+ info.textContent=filtro===null?(todos.length?'Todos os produtos':'Nenhum produto nas compras'):catalogoTipoMI(tipo).length+' de '+todos.length+' produtos habilitados';
+}
+function produtoDeRegistroMI(produto,un,tipo){
+ if(!editing)return false;
+ const r=rows().find(x=>x.id===editing);
+ return !!r&&norm(r.tipo)===norm(tipo)&&(r.produtos||[]).some(p=>chaveProdutoMI(p.produto,p.unidade)===chaveProdutoMI(produto,un));
+}
+function dadosProdutoMI(el){
+ const select=el.querySelector('.miNome'),op=select.selectedOptions[0];
+ return {produto:op?.dataset.nome||'',dose:num(el.querySelector('.miDose').value),unidade:op?.dataset.unidade||el.querySelector('.miUnidade').value};
+}
+function linhaProdutosMI(el,anterior){
+ const select=el.querySelector('.miNome'),unit=el.querySelector('.miUnidade');
+ const p=anterior||dadosProdutoMI(el),tipo=$('miTipo').value;
+ const catalogo=catalogoTipoMI(tipo),todos=produtosCompradosMI();
+ select.replaceChildren();
+ const placeholder=new Option(catalogo.length?'SELECIONE O PRODUTO':(todos.length?'NENHUM PRODUTO HABILITADO':'CADASTRE PRIMEIRO UMA COMPRA'),'');
+ select.append(placeholder);
+ for(const item of catalogo){
+  const option=new Option(caixaAlta(item.nome)+' — '+item.unidade,chaveProdutoMI(item.nome,item.unidade));
+  option.dataset.nome=item.nome;option.dataset.unidade=item.unidade;select.append(option);
+ }
+ const key=chaveProdutoMI(p.produto,p.unidade);
+ const atual=catalogo.find(item=>chaveProdutoMI(item.nome,item.unidade)===key);
+ if(atual)select.value=key;
+ else if(p.produto){
+  const historico=produtoDeRegistroMI(p.produto,p.unidade,tipo);
+  const option=new Option(caixaAlta(p.produto)+(historico?' (REGISTRO ANTERIOR)':' (NÃO HABILITADO)'),key);
+  option.dataset.nome=p.produto;option.dataset.unidade=unidade(p.unidade);
+  option.dataset.bloqueado=historico?'0':'1';option.dataset.extra='1';option.disabled=true;
+  select.append(option);option.selected=true;
+ }
+ unit.value=select.selectedOptions[0]?.dataset.unidade||'L';
+ unit.disabled=true;
+ select.onchange=()=>{
+  unit.value=select.selectedOptions[0]?.dataset.unidade||'L';
+  for(const option of [...select.options])if(option.dataset.extra&&!option.selected)option.remove();
+ };
+}
+function atualizarProdutosTipoMI(){
+ for(const el of $('miProdutos')?.children||[])linhaProdutosMI(el);
+ atualizarEstadoFiltroMI();
+}
+function validarProdutosTipoMI(){
+ atualizarProdutosTipoMI();
+ if([...($('miProdutos')?.children||[])].some(el=>el.querySelector('.miNome')?.selectedOptions[0]?.dataset.bloqueado==='1')){
+  alert('Há produto não habilitado para este tipo de manejo. Escolha outro, remova a linha ou habilite-o em Configurar.');
+  return false;
+ }
+ return true;
+}
+function configurarProdutosMI(){
+ const tipo=$('miTipo')?.value;if(!tipo)return;
+ const key=norm(tipo),catalogo=produtosCompradosMI(),chaves=catalogo.map(p=>chaveProdutoMI(p.nome,p.unidade));
+ const filtro=filtroTipoMI(tipo);
+ const marcados=new Set(filtro===null?chaves:chaves.filter(k=>filtro.has(k)));
+ $('miProdutoConfig')?.remove();
+ const dialog=document.createElement('dialog');dialog.id='miProdutoConfig';dialog.setAttribute('aria-labelledby','miConfigTitulo');
+ dialog.innerHTML='<div class="mi-config-top"><h3 id="miConfigTitulo">PRODUTOS — '+esc(caixaAlta(tipo))+'</h3><button type="button" class="btn" id="miConfigFechar" aria-label="Cancelar configuração">×</button></div>'+
+ '<p class="mi-config-tip">Marque os produtos que deseja usar neste tipo de manejo.</p>'+
+ '<label for="miConfigBusca">Buscar produto</label><input id="miConfigBusca" type="search" placeholder="Buscar pelo nome" autocomplete="off">'+
+ '<div class="mi-config-controls"><button type="button" class="btn" id="miConfigTodos">Marcar todos</button><button type="button" class="btn" id="miConfigLimpar">Desmarcar todos</button></div>'+
+ '<div id="miConfigLista" class="mi-config-list"></div><p id="miConfigTotal" class="mi-config-tip" role="status"></p>'+
+ '<div class="mi-config-actions"><button type="button" class="btn" id="miConfigSemFiltro">Sem filtro</button><button type="button" class="btn pri" id="miConfigSalvar">Salvar</button></div>';
+ document.body.append(dialog);
+ const list=$('miConfigLista'),busca=$('miConfigBusca');
+ function contagem(){$('miConfigTotal').textContent=marcados.size+' de '+catalogo.length+' selecionados'}
+ function listarOpcoes(){
+  const q=norm(busca.value);list.replaceChildren();
+  for(const item of catalogo){
+   if(q&&!norm(item.nome+' '+item.unidade).includes(q))continue;
+   const k=chaveProdutoMI(item.nome,item.unidade),label=document.createElement('label'),check=document.createElement('input'),nome=document.createElement('span');
+   label.className='mi-config-item';check.type='checkbox';check.checked=marcados.has(k);nome.textContent=caixaAlta(item.nome)+' — '+item.unidade;
+   check.onchange=()=>{if(check.checked)marcados.add(k);else marcados.delete(k);contagem()};
+   label.append(check,nome);list.append(label);
+  }
+  if(!list.children.length){const p=document.createElement('p');p.className='mi-config-tip';p.textContent=catalogo.length?'Nenhum produto encontrado.':'Nenhum produto cadastrado nas compras.';list.append(p)}
+  contagem();
+ }
+ function gravar(lista){
+  if(typeof window.compraNotaPronta==='function'&&!window.compraNotaPronta()){alert('Aguarde a sincronização das compras e tente novamente.');return}
+  const antes=db.manejoProdutosPorTipo;
+  db.manejoProdutosPorTipo={...(antes||{}),[key]:lista};
+  try{save()}catch(err){if(antes===undefined)delete db.manejoProdutosPorTipo;else db.manejoProdutosPorTipo=antes;alert('Não foi possível salvar a configuração. Tente novamente.');return}
+  dialog.close();atualizarProdutosTipoMI();
+ }
+ $('miConfigFechar').onclick=()=>dialog.close();
+ $('miConfigTodos').onclick=()=>{chaves.forEach(k=>marcados.add(k));listarOpcoes()};
+ $('miConfigLimpar').onclick=()=>{marcados.clear();listarOpcoes()};
+ $('miConfigSemFiltro').onclick=()=>gravar(null);
+ $('miConfigSalvar').onclick=()=>gravar(chaves.filter(k=>marcados.has(k)));
+ busca.oninput=listarOpcoes;
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ listarOpcoes();dialog.showModal();
+}
 function addProduto(p={},foco=false){
  const el=document.createElement('div');el.className='r2';el.style.marginBottom='8px';
- const catalogo=produtosCompradosMI();
- el.innerHTML='<div><label>Produto</label><select class="miNome" required aria-label="Produto cadastrado nas compras"><option value="">'+(catalogo.length?'SELECIONE O PRODUTO':'CADASTRE PRIMEIRO UMA COMPRA')+'</option></select></div><div style="display:flex;gap:5px;align-items:end"><div style="flex:1"><label>Dose/ha</label><input class="miDose" inputmode="decimal" value="'+esc(p.dose||'')+'"></div><div style="width:70px"><label>Unid.</label><select class="miUnidade"><option>L</option><option>KG</option></select></div><button class="btn danger miRem" type="button">×</button></div>';
- const select=el.querySelector('.miNome'),unit=el.querySelector('.miUnidade');
- for(const item of catalogo){
-  const option=document.createElement('option');option.value=item.nome;option.textContent=caixaAlta(item.nome)+' — '+item.unidade;option.dataset.unidade=item.unidade;select.appendChild(option);
- }
- const atual=catalogo.find(item=>norm(item.nome)===norm(p.produto)&&item.unidade===unidade(p.unidade));
- if(atual)select.value=atual.nome;
- else if(p.produto){
-  const option=document.createElement('option');option.value=p.produto;option.textContent=caixaAlta(p.produto)+' (REGISTRO ANTIGO)';option.disabled=true;option.selected=true;select.appendChild(option);
- }
- unit.value=unidade(p.unidade);unit.disabled=true;
- select.onchange=()=>{unit.value=select.selectedOptions[0]?.dataset.unidade||'L'};
+ el.innerHTML='<div><label>Produto</label><select class="miNome" required aria-label="Produto habilitado para o tipo de manejo"></select></div><div style="display:flex;gap:5px;align-items:end"><div style="flex:1"><label>Dose/ha</label><input class="miDose" inputmode="decimal" value="'+esc(p.dose||'')+'"></div><div style="width:70px"><label>Unid.</label><select class="miUnidade"><option>L</option><option>KG</option></select></div><button class="btn danger miRem" type="button">×</button></div>';
+ linhaProdutosMI(el,p);
  $('miProdutos').appendChild(el);
  el.querySelector('.miRem').onclick=()=>el.remove();
- if(foco)select.focus();
+ atualizarEstadoFiltroMI();
+ if(foco)el.querySelector('.miNome').focus();
 }
 function limpar(){editing=null;$('miForm').reset();$('miProdutos').innerHTML='';addProduto()}
 function salvarManejo(e){
  e.preventDefault();const lav=lavById($('miArea').value);if(!lav)return alert('Selecione uma lavoura');
  const tipo=$('miTipo').value;
- const produtos=[...document.querySelectorAll('#miProdutos>.r2')].map(el=>({produto:el.querySelector('.miNome').value.trim(),dose:num(el.querySelector('.miDose').value),unidade:el.querySelector('.miUnidade').value})).filter(p=>p.produto&&p.dose>0);
+ if(!validarProdutosTipoMI())return;
+ const produtos=[...document.querySelectorAll('#miProdutos>.r2')].map(dadosProdutoMI).filter(p=>p.produto&&p.dose>0);
  if(!['Plantio','Colheita','Outro'].includes(tipo)&&!produtos.length)return alert('Informe produto e dose.');
  const r={id:editing||'gastos-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),lavouraId:lav.id,areaNome:lav.nome,areaHa:num(lav.area),dia:$('miDia').value,tipo,observacao:$('miObs').value.trim(),produtos};
  const i=rows().findIndex(x=>x.id===r.id);if(i>=0)db.manejosIntegrados[i]=r;else rows().push(r);
@@ -189,7 +291,7 @@ mostrar=function(){
  '<div class="mi-reportview" id="miReportView"></div>'+
  '<div id="miLista"></div>'+
  '<div class="mi-panel mi-formpanel" id="miFormPanel"><h3 id="miFormTitulo">NOVO MANEJO</h3><form id="miForm"><div class="r2"><div><label>Lavoura</label><select id="miArea" required></select></div><div><label>Data</label><input id="miDia" type="date" required></div></div>'+
- '<div class="r2"><div><label>Tipo de manejo</label><select id="miTipo"><option>Manejo de inverno</option><option>Dessecação</option><option>Plantio</option><option>Adubação</option><option>Capina</option><option>Fungicida</option><option>Herbicida</option><option>Inseticida</option><option>Colheita</option><option>Outro</option></select></div><div><label>Observação</label><input id="miObs"></div></div>'+
+ '<div class="r2"><div><div class="mi-tipo-top"><label for="miTipo">Tipo de manejo</label><button type="button" class="btn" id="miConfigProdutos" aria-label="Configurar produtos deste tipo de manejo">⚙ Configurar</button></div><select id="miTipo"><option>Manejo de inverno</option><option>Dessecação</option><option>Plantio</option><option>Adubação</option><option>Capina</option><option>Fungicida</option><option>Herbicida</option><option>Inseticida</option><option>Colheita</option><option>Outro</option></select><small id="miProdutoInfo" aria-live="polite"></small></div><div><label>Observação</label><input id="miObs"></div></div>'+
  '<div id="miProdutos"></div><div class="actions"><button type="button" class="btn" id="miAdd">+ PRODUTO</button><button class="btn pri" type="submit">SALVAR MANEJO</button><button type="button" class="btn" id="miCancel">CANCELAR</button></div></form></div>'+
  '</div>';
  $('miAreaSelect').onchange=e=>{areaSelecionadaMI=e.target.value;formAbertoMI=false;if($('miFormPanel'))$('miFormPanel').classList.remove('on');listar()};
@@ -200,6 +302,8 @@ mostrar=function(){
  $('miVoltar').onclick=voltarManejoIntegrado;
  $('miVoltar').classList.add('mi-voltar');host.querySelector('.mi-hero').prepend($('miVoltar'));
  $('miAdd').onclick=()=>addProduto({},true);
+ $('miConfigProdutos').onclick=configurarProdutosMI;
+ $('miTipo').onchange=atualizarProdutosTipoMI;
  $('miCancel').onclick=limpar;
  $('miForm').onsubmit=salvarManejo;
  if($('miImport'))$('miImport').onsubmit=importar;
@@ -262,7 +366,8 @@ salvarManejo=function(e){
  if(!areas.length)return alert('Selecione uma lavoura.');
  if(!$('miDia').value)return alert('Informe a data do manejo.');
  const tipo=$('miTipo').value;
- const produtos=[...document.querySelectorAll('#miProdutos>.r2')].map(el=>({produto:el.querySelector('.miNome').value.trim(),dose:num(el.querySelector('.miDose').value),unidade:el.querySelector('.miUnidade').value})).filter(p=>p.produto&&p.dose>0);
+ if(!validarProdutosTipoMI())return;
+ const produtos=[...document.querySelectorAll('#miProdutos>.r2')].map(dadosProdutoMI).filter(p=>p.produto&&p.dose>0);
  if(!['Plantio','Colheita','Outro'].includes(tipo)&&!produtos.length)return alert('Informe produto e dose.');
  const anterior=editing?rows().find(r=>r.id===editing):null;
  const novos=areas.map(area=>({...anterior,id:editing||'gastos-'+Date.now().toString(36)+'-'+area.key+'-'+Math.random().toString(36).slice(2),areaKey:area.key,areaNome:area.nome,areaHa:area.ha,lavouraId:anterior?.lavouraId||'',dia:$('miDia').value,tipo,observacao:$('miObs').value.trim(),produtos:produtos.map(p=>({...p}))}));

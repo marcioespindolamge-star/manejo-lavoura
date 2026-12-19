@@ -1128,7 +1128,27 @@ document.getElementById('fbEsqueciSenha').onclick=async()=>{
   document.getElementById('fbSair').onclick=()=>auth.signOut();
 })();
 </script>
-<script src="./relatorio-geral-sementes.js?v=20260917"></script><script src="./caderno-integrado.js?v=20261209-pdf"></script><script src="./manejo-unificado.js?v=20261214-pendentes"></script><script>
+<script src="./relatorio-geral-sementes.js?v=20260917"></script><script src="./caderno-integrado.js?v=20261209-pdf"></script><style id="mi-filtro-produtos-css">
+#areaManejoIntegrado .mi-tipo-top{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px}
+#areaManejoIntegrado #miForm .mi-tipo-top label{margin:0!important}
+#areaManejoIntegrado #miConfigProdutos{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 7px!important;min-width:0!important;min-height:28px!important;height:auto!important;width:auto!important;font-size:11px!important;border:1px solid #a9c6b1;background:#f0f6f1;color:#235b39;border-radius:7px;white-space:nowrap}
+#areaManejoIntegrado #miProdutoInfo{display:block;color:#486252;font-size:11px;margin:4px 0 0}
+#miProdutoConfig{width:min(94vw,540px);max-width:94vw;max-height:88dvh;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;border:1px solid #d7e3da;border-radius:12px;background:#f5f8f5;color:#193426;padding:13px}
+#miProdutoConfig::backdrop{background:#112d20aa}
+#miProdutoConfig *{box-sizing:border-box}
+#miProdutoConfig .mi-config-top,#miProdutoConfig .mi-config-controls,#miProdutoConfig .mi-config-actions{display:flex;align-items:center;justify-content:space-between;gap:7px}
+#miProdutoConfig h3{font-size:16px;line-height:1.25;margin:0;overflow-wrap:anywhere;color:#245d39}
+#miProdutoConfig .mi-config-tip{font-size:12px;line-height:1.35;margin:8px 0;color:#486252}
+#miProdutoConfig label[for="miConfigBusca"]{font-size:12px;font-weight:700}
+#miProdutoConfig #miConfigBusca{width:100%;min-width:0;height:42px;min-height:42px;margin:4px 0 8px;padding:8px;font-size:16px}
+#miProdutoConfig .btn{width:auto;min-width:0;min-height:36px;height:auto;margin:0;padding:8px;font-size:12px;white-space:normal}
+#miProdutoConfig .mi-config-list{max-height:44dvh;min-height:48px;overflow-y:auto;overscroll-behavior:contain;margin:10px 0 5px;background:white;border:1px solid #d8e2da;border-radius:8px}
+#miProdutoConfig .mi-config-item{display:flex;align-items:center;gap:10px;min-height:42px;padding:8px;margin:0;border-bottom:1px solid #e4ece6;color:#193426;font-size:13px;font-weight:600;cursor:pointer}
+#miProdutoConfig .mi-config-item:last-child{border-bottom:0}
+#miProdutoConfig .mi-config-item span{flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+#miProdutoConfig .mi-config-item input[type="checkbox"]{display:block;width:20px!important;min-width:20px!important;max-width:20px!important;height:20px!important;min-height:20px!important;max-height:20px!important;margin:0!important;padding:0!important;flex:0 0 20px;accent-color:#205b38}
+#miProdutoConfig .mi-config-actions{justify-content:flex-end}
+</style><script src="./manejo-unificado.js?v=20261219-filtro-produtos"></script><script>
 /* Indicadores nos botões: verde confirmado, vermelho erro, cinza não verificado. */
 (function(){
  function mark(id,state,description){
