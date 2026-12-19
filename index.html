@@ -1148,7 +1148,12 @@ document.getElementById('fbEsqueciSenha').onclick=async()=>{
 #miProdutoConfig .mi-config-item span{flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
 #miProdutoConfig .mi-config-item input[type="checkbox"]{display:block;width:20px!important;min-width:20px!important;max-width:20px!important;height:20px!important;min-height:20px!important;max-height:20px!important;margin:0!important;padding:0!important;flex:0 0 20px;accent-color:#205b38}
 #miProdutoConfig .mi-config-actions{justify-content:flex-end}
-</style><script src="./manejo-unificado.js?v=20261219-filtro-produtos"></script><script>
+</style><style id="mi-relatorio-filtro-lavoura">
+#areaManejoIntegrado .mi-report-filtro{display:flex;align-items:center;gap:8px;max-width:900px;margin:10px auto 8px;padding:8px;background:#e4eee6;border-radius:8px}
+#areaManejoIntegrado .mi-report-filtro label{font-size:12px;font-weight:800;color:#245d39;white-space:nowrap;margin:0!important}
+#areaManejoIntegrado #miFiltroLavouraRel{width:100%;min-width:0;max-width:100%;height:40px;min-height:40px;margin:0!important;padding:6px 9px;font-size:16px;color:#193426;background:#fff;border:1px solid #cdded2;border-radius:7px}
+#areaManejoIntegrado .mi-report-empty{max-width:900px;margin:8px auto;padding:12px;color:#486252;font-size:13px}
+</style><script src="./manejo-unificado.js?v=20261219-filtro-relatorio"></script><script>
 /* Indicadores nos botões: verde confirmado, vermelho erro, cinza não verificado. */
 (function(){
  function mark(id,state,description){

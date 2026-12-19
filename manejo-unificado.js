@@ -403,36 +403,60 @@ function editarAreaMI(nova){
  };
  $('miNomeArea').focus();
 }
-function gruposRelatorioMI(){
+function gruposRelatorioMI(chaveSelecionada='__todas__'){
  const grupos=new Map();
- for(const area of catalogoMI())grupos.set(area.key,{nome:area.nome,ha:area.ha,registros:[]});
+ for(const area of catalogoMI())grupos.set(area.key,{key:area.key,nome:area.nome,ha:area.ha,registros:[]});
  for(const r of rows()){
   const chave=chaveMI(r);
-  if(!grupos.has(chave))grupos.set(chave,{nome:r.areaNome||'SEM ÁREA',ha:r.areaHa||0,registros:[]});
+  if(!grupos.has(chave))grupos.set(chave,{key:chave,nome:r.areaNome||'SEM ÁREA',ha:r.areaHa||0,registros:[]});
   grupos.get(chave).registros.push(r);
  }
- return [...grupos.values()].filter(g=>g.registros.length).map(g=>({
+ return [...grupos.values()].filter(g=>chaveSelecionada==='__todas__'?g.registros.length:g.key===chaveSelecionada).map(g=>({
   ...g,registros:g.registros.sort((a,b)=>String(a.dia||'').localeCompare(String(b.dia||'')))
  }));
 }
+function dadosRelatorioMI(chave=$('miFiltroLavouraRel')?.value||'__todas__'){
+ const areas=catalogoMI();
+ const area=areas.find(a=>a.key===chave);
+ const selecionada=area?chave:'__todas__';
+ const grupos=gruposRelatorioMI(selecionada);
+ return {
+  chave:selecionada,area,grupos,
+  quantidade:grupos.reduce((n,g)=>n+g.registros.length,0),
+  hectares:area?num(area.ha):areas.reduce((n,a)=>n+num(a.ha),0)
+ };
+}
+function renderRelatorioMI(){
+ const {grupos,quantidade,hectares}=dadosRelatorioMI();
+ $('miReportResumo').textContent=quantidade+' '+(quantidade===1?'registro':'registros')+' • '+formatoHaMI(hectares)+' ha de área cadastrada';
+ $('miReportConteudo').innerHTML=grupos.length?grupos.map(g=>'<section class="mi-report-area"><h4>'+esc(caixaAlta(g.nome))+' — '+formatoHaMI(g.ha)+' ha <small>('+g.registros.length+' manejos)</small></h4>'+
+ (g.registros.length?'<div style="overflow-x:auto"><table><thead><tr><th>DATA</th><th>MANEJO</th><th>PRODUTOS / DOSES</th></tr></thead><tbody>'+
+ g.registros.map(r=>'<tr><td>'+dataBRMI(r.dia)+'</td><td>'+esc(caixaAlta(r.tipo))+'</td><td>'+esc((r.produtos||[]).map(p=>caixaAlta(p.produto)+' '+formatoDoseMI(p.dose)+' '+unidade(p.unidade)+'/ha').join(' / ')||caixaAlta(r.observacao)||'—')+'</td></tr>').join('')+
+ '</tbody></table></div>':'<p class="mi-report-empty">Nenhum manejo cadastrado nesta lavoura.</p>')+'</section>').join(''):'<p class="mi-report-empty">Nenhum manejo cadastrado.</p>';
+}
 function relatorioMI(){
  const box=$('miReportView');if(box.classList.contains('on')){box.classList.remove('on');document.body.classList.remove('mi-relatorio-aberto');return}
- const grupos=gruposRelatorioMI(),quantidade=grupos.reduce((n,g)=>n+g.registros.length,0);
- box.innerHTML='<div class="mi-report-top"><button type="button" class="btn" id="miVoltarRel">← VOLTAR</button></div><h3>RELATÓRIO GERAL — MANEJO DAS LAVOURAS</h3><p class="mi-note">'+quantidade+' registros • '+$('miTotal').textContent+' de área cadastrada</p>'+
- (grupos.length?grupos.map(g=>'<section class="mi-report-area"><h4>'+esc(caixaAlta(g.nome))+' — '+formatoHaMI(g.ha)+' ha <small>('+g.registros.length+' manejos)</small></h4>'+
- '<div style="overflow-x:auto"><table><thead><tr><th>DATA</th><th>MANEJO</th><th>PRODUTOS / DOSES</th></tr></thead><tbody>'+
- g.registros.map(r=>'<tr><td>'+dataBRMI(r.dia)+'</td><td>'+esc(caixaAlta(r.tipo))+'</td><td>'+esc((r.produtos||[]).map(p=>caixaAlta(p.produto)+' '+formatoDoseMI(p.dose)+' '+unidade(p.unidade)+'/ha').join(' / ')||caixaAlta(r.observacao)||'—')+'</td></tr>').join('')+
- '</tbody></table></div></section>').join(''):'<p>Nenhum manejo cadastrado.</p>')+
+ const areas=catalogoMI();
+ box.innerHTML='<div class="mi-report-top"><button type="button" class="btn" id="miVoltarRel">← VOLTAR</button></div><h3>RELATÓRIO — MANEJO DAS LAVOURAS</h3>'+
+ '<div class="mi-report-filtro"><label for="miFiltroLavouraRel">Lavoura</label><select id="miFiltroLavouraRel" aria-label="Selecionar lavoura do relatório"><option value="__todas__">TODAS AS LAVOURAS</option>'+areas.map(a=>'<option value="'+esc(a.key)+'">'+esc(caixaAlta(a.nome))+' — '+formatoHaMI(a.ha)+' ha</option>').join('')+'</select></div>'+
+ '<p class="mi-note" id="miReportResumo" aria-live="polite"></p><div id="miReportConteudo"></div>'+
  '<div class="actions"><button class="btn pri" id="miExportar">EXPORTAR PDF</button></div>';
+ $('miFiltroLavouraRel').onchange=renderRelatorioMI;
+ renderRelatorioMI();
  box.classList.add('on');document.body.classList.add('mi-relatorio-aberto');box.scrollTop=0;$('miExportar').onclick=exportarMI;$('miVoltarRel').onclick=()=>{box.classList.remove('on');document.body.classList.remove('mi-relatorio-aberto');};
 }
 function exportarMI(){
  if(!window.jspdf?.jsPDF)return alert('Gerador PDF indisponível.');
+ const {area,grupos,quantidade,hectares}=dadosRelatorioMI();
  const doc=new window.jspdf.jsPDF();let y=18;doc.setFontSize(15);doc.text('MANEJO DAS LAVOURAS - AGROPECUARIA PAINEIRA',12,y);y+=12;doc.setFontSize(10);
  const linhaPDF=(linha)=>{for(const trecho of doc.splitTextToSize(String(linha),184)){if(y>280){doc.addPage();y=17}doc.text(trecho,12,y);y+=5}};
- for(const g of gruposRelatorioMI()){
+ linhaPDF(area?'LAVOURA: '+caixaAlta(area.nome):'TODAS AS LAVOURAS');
+ linhaPDF(quantidade+' '+(quantidade===1?'registro':'registros')+' - '+formatoHaMI(hectares)+' ha de área cadastrada');y+=4;
+ if(!grupos.length)linhaPDF('Nenhum manejo cadastrado.');
+ for(const g of grupos){
   if(y>258){doc.addPage();y=17}
   doc.setFont('helvetica','bold');linhaPDF(caixaAlta(g.nome)+' - '+formatoHaMI(g.ha)+' ha ('+g.registros.length+' manejos)');doc.setFont('helvetica','normal');y+=2;
+  if(!g.registros.length)linhaPDF('Nenhum manejo cadastrado nesta lavoura.');
   for(const r of g.registros){
    linhaPDF(dataBRMI(r.dia)+'  '+caixaAlta(r.tipo));
    for(const p of r.produtos||[])linhaPDF('   '+caixaAlta(p.produto)+': '+formatoDoseMI(p.dose)+' '+unidade(p.unidade)+'/ha');
@@ -441,7 +465,8 @@ function exportarMI(){
   }
   y+=5;
  }
- doc.save('relatorio-manejo-por-areas.pdf');
+ const nome=area?String(area.nome).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''):'todas-as-lavouras';
+ doc.save('relatorio-manejo-'+(nome||'lavoura')+'.pdf');
 }
 // Mostra apenas o cabeçalho do MANEJO enquanto esta aba está aberta.
 const abrirManejoOriginalMI=window.abrirManejoIntegrado;
