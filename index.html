@@ -1166,7 +1166,16 @@ document.getElementById('fbEsqueciSenha').onclick=async()=>{
 #areaManejoIntegrado .mi-fung-ident>small{display:block;font-size:11px;line-height:1.35;color:#68594e;margin-top:3px}
 #areaManejoIntegrado .mi-fung-dias{flex:0 0 auto;background:#f9d7a8;color:#743800;border-radius:6px;padding:6px 8px;white-space:nowrap;font-size:12px;font-weight:800}
 #areaManejoIntegrado .mi-fung-dias.mi-fung-passou{background:#f9dddd;color:#a11b1b}
-</style><script src="./manejo-unificado.js?v=20261228-alerta-fungicida"></script><script>
+</style><style id="mi-fungicida-dias-area-css">
+#areaManejoIntegrado .mi-fieldhead .mi-field-ident{flex:1 1 auto;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px}
+#areaManejoIntegrado .mi-fieldhead .mi-field-ident .mi-name{flex:0 1 auto;min-width:0}
+#areaManejoIntegrado .mi-fung-area-dias[hidden]{display:none!important}
+#areaManejoIntegrado .mi-fung-area-dias{flex:0 0 auto;display:inline-block;white-space:nowrap;border-radius:6px;padding:5px 7px;font-size:11px;font-weight:800;line-height:1.2}
+#areaManejoIntegrado .mi-fung-area-ok{color:#1c643d;background:#d8ebdb}
+#areaManejoIntegrado .mi-fung-area-limite{color:#753b00;background:#f9d7a8}
+#areaManejoIntegrado .mi-fung-area-passou{color:#a11b1b;background:#f9dddd}
+@media(max-width:600px){#areaManejoIntegrado .mi-fieldhead .mi-field-ident{gap:3px 5px}#areaManejoIntegrado .mi-fung-area-dias{font-size:10px;padding:4px 5px}}
+</style><script src="./manejo-unificado.js?v=20261228-dias-fungicida"></script><script>
 /* Indicadores nos botões: verde confirmado, vermelho erro, cinza não verificado. */
 (function(){
  function mark(id,state,description){
