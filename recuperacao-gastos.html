@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Recuperação de gastos – Agropecuária Paineira</title>
+<style>
+:root{font:16px system-ui,-apple-system,sans-serif;color:#193c2c;background:#eff5f1}*{box-sizing:border-box}body{margin:0}main{max-width:650px;margin:0 auto;padding:18px}header{background:#125538;color:white;padding:19px;border-radius:15px;margin-bottom:14px}h1{font-size:23px;margin:0}h2{font-size:18px;margin:20px 0 8px}p{line-height:1.45;margin:8px 0}section{background:white;border:1px solid #d5e1d8;border-radius:13px;padding:15px;margin:12px 0}.muted{color:#53665a;font-size:14px}.row{border-top:1px solid #e0e7e2;padding:12px 0}.row:first-child{border:0}.entry{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.entry b:first-child{overflow-wrap:anywhere}small{display:block;color:#526759;margin:4px 0}button{width:100%;background:#125538;color:white;border:0;border-radius:10px;padding:13px;font:700 16px system-ui;margin:8px 0;cursor:pointer}button:disabled{opacity:.55}textarea{width:100%;font:14px system-ui;padding:9px;border:1px solid #c4d5c9;border-radius:8px}.attention{background:#fff4d6;border-color:#e4c36a}
+</style></head><body><main><header><h1>Recuperação de gastos</h1><p>AGROPECUÁRIA PAINEIRA</p></header>
+<section><p>Esta página apenas consulta as cópias locais deste navegador. Não sincroniza, não apaga e não modifica os dados. Nenhum gasto é enviado pela página.</p><p class="muted">Abra no mesmo navegador usado para registrar os gastos.</p></section>
+<section><h2>Resultado da verificação</h2><p id="status" role="status" aria-live="polite">Verificando a cópia local...</p><p class="muted" id="sources"></p></section>
+<section id="results" hidden><h2>Possíveis gastos a recuperar</h2><div id="list"></div><button id="copy">Copiar lista</button><p id="copyStatus" class="muted" role="status"></p><textarea id="backup" readonly rows="5" hidden aria-label="Lista de gastos para copiar"></textarea></section>
+<section class="attention"><p>Se nenhum gasto aparecer, isso não significa que foi possível confirmar a exclusão. O navegador pode não ter mais a cópia ou ela pode estar em outro aplicativo/perfil.</p><p>Não limpe os dados do Safari nem desinstale o atalho do Controle Geral.</p></section>
+</main><script>
+(function(){
+ const cutoff='2026-12-14',prefix='manejoLavouraDB_v1',found=new Map(),known=new Map(),sources=new Set(),status=document.getElementById('status'),list=document.getElementById('list');
+ const human=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?d.split('-').reverse().join('/'):String(d||'Sem data');
+ const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ function decode(v){
+   if(!v||typeof v!=='object')return v;
+   if('stringValue'in v)return v.stringValue;
+   if('integerValue'in v)return Number(v.integerValue);
+   if('doubleValue'in v)return Number(v.doubleValue);
+   if('booleanValue'in v)return v.booleanValue;
+   if('nullValue'in v)return null;
+   if('timestampValue'in v)return v.timestampValue;
+   if('mapValue'in v)return Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,decode(x)]));
+   if('arrayValue'in v)return (v.arrayValue.values||[]).map(decode);
+   return v;
+ }
+ function collect(values,source){
+  const decoded=Array.isArray(values)?values:decode(values);
+  if(!Array.isArray(decoded))return;
+  for(const raw of decoded){
+   const x=decode(raw);
+   if(!x||typeof x!=='object'||String(x.pessoa||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()!=='marcio')continue;
+   const item={id:String(x.id||''),data:String(x.data||''),descricao:String(x.descricao||''),valor:Number(x.valor),acertoId:String(x.acertoId||'')};
+   if(!Number.isFinite(item.valor))continue;
+   const fingerprint=JSON.stringify(item);
+   if(!known.has(fingerprint))known.set(fingerprint,item);
+   if(!item.acertoId||item.data>cutoff){
+    if(!found.has(fingerprint))found.set(fingerprint,{...item,sources:new Set()});
+    found.get(fingerprint).sources.add(source);
+   }
+  }
+ }
+ function inspect(obj,source,depth){
+   if(depth>25||obj===null||typeof obj!=='object')return;
+   if(Array.isArray(obj)){for(const x of obj)inspect(x,source,depth+1);return}
+   for(const [k,v] of Object.entries(obj)){
+    if(k==='acertos')collect(v,source);
+    else if(k==='key'&&v==='acertos'&&obj.upsert)collect(obj.upsert,source);
+    else if(v&&typeof v==='object')inspect(v,source,depth+1);
+   }
+ }
+ function local(){
+   try{
+    const raw=localStorage.getItem(prefix);
+    if(raw){inspect(JSON.parse(raw),'Cópia local',0);sources.add('Cópia local')}
+    for(let i=0;i<localStorage.length;i++){
+     const k=localStorage.key(i);
+     if(k&&k.startsWith(prefix+'_sync_pending_v2_')){
+      try{inspect(JSON.parse(localStorage.getItem(k)),'Fila pendente',0);sources.add('Fila pendente')}catch(e){}
+     }
+    }
+   }catch(e){sources.add('Armazenamento local indisponível')}
+ }
+ async function scanDatabase(name){
+   await new Promise(resolve=>{
+    let finished=false,db;
+    const finish=()=>{if(finished)return;finished=true;try{db&&db.close()}catch(e){}resolve()};
+    const timer=setTimeout(finish,5000);
+    const finishNow=()=>{clearTimeout(timer);finish()};
+    let req;
+    try{req=indexedDB.open(name)}catch(e){finishNow();return}
+    req.onupgradeneeded=()=>{try{req.transaction.abort()}catch(e){}finishNow()};
+    req.onerror=finishNow;req.onblocked=finishNow;
+    req.onsuccess=()=>{
+      db=req.result;
+      if(finished){db.close();return}
+      const stores=Array.from(db.objectStoreNames).filter(n=>/^remoteDocuments|^mutations$/.test(n));
+      if(!stores.length){finishNow();return}
+      sources.add('Cache local do Firebase');
+      try{
+       const tx=db.transaction(stores,'readonly');
+       tx.oncomplete=finishNow;tx.onabort=finishNow;tx.onerror=finishNow;
+       for(const storeName of stores){
+        const req=tx.objectStore(storeName).openCursor();
+        req.onsuccess=()=>{
+         const c=req.result;if(!c||finished)return;
+         try{inspect(c.value,storeName==='mutations'?'Gravação local do Firebase':'Cache local do Firebase',0)}catch(e){}
+         c.continue();
+        };
+       }
+      }catch(e){finishNow()}
+    };
+   });
+ }
+ function display(){
+  const rows=[...found.values()].sort((a,b)=>b.data.localeCompare(a.data)||a.descricao.localeCompare(b.descricao));
+  const latest=[...known.values()].map(x=>x.data).filter(Boolean).sort().pop();
+  status.textContent=rows.length?rows.length+' possível(is) lançamento(s) localizado(s). Confira antes de recadastrar.':'Nenhum gasto pendente ou posterior a 14/12/2026 foi encontrado nesta cópia local.';
+  document.getElementById('sources').textContent=(sources.size?'Consultado: '+[...sources].join(', ')+'. ': 'Nenhuma cópia local disponível. ')+(latest?'Última data localizada: '+human(latest)+'.':'');
+  document.getElementById('results').hidden=!rows.length;
+  list.replaceChildren();
+  for(const item of rows){
+   const div=document.createElement('div');div.className='row';
+   const title=document.createElement('div');title.className='entry';
+   const name=document.createElement('b');name.textContent=item.descricao||'Sem descrição';
+   const val=document.createElement('b');val.textContent=money(item.valor);
+   title.append(name,val);
+   const info=document.createElement('small');info.textContent=human(item.data)+' · '+(item.acertoId?'Com vínculo de acerto':'Sem acerto')+' · '+[...item.sources].join(', ');
+   div.append(title,info);list.append(div);
+  }
+  const txt=rows.map(x=>human(x.data)+' | '+x.descricao+' | '+money(x.valor)+' | '+(x.acertoId?'Com vínculo de acerto':'Sem acerto')).join('\n');
+  const area=document.getElementById('backup');area.value=txt;
+  document.getElementById('copy').onclick=async()=>{
+   try{await navigator.clipboard.writeText(txt);document.getElementById('copyStatus').textContent='Lista copiada.'}
+   catch(e){area.hidden=false;area.focus();area.select();document.getElementById('copyStatus').textContent='Selecione e copie a lista.'}
+  };
+ }
+ (async()=>{
+  local();
+  try{
+    if(typeof indexedDB.databases==='function'){
+     const names=(await indexedDB.databases()).map(x=>x.name).filter(n=>typeof n==='string'&&n.startsWith('firestore/')&&n.includes('manejo-lavoura'));
+     await Promise.all(names.map(scanDatabase));
+    }
+  }catch(e){sources.add('Cache local indisponível')}
+  display();
+ })();
+})();
+</script></body></html>
