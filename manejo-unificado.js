@@ -367,7 +367,7 @@ mostrar=function(){
  '<div id="miLista"></div>'+
  '<div class="mi-panel mi-formpanel" id="miFormPanel"><h3 id="miFormTitulo">NOVO MANEJO</h3><form id="miForm"><div class="r2"><div><label>Lavoura</label><select id="miArea" required></select></div><div><label>Data</label><input id="miDia" type="date" required></div></div>'+
  '<div class="r2"><div><div class="mi-tipo-top"><label for="miTipo">Tipo de manejo</label><button type="button" class="btn" id="miConfigProdutos" aria-label="Configurar produtos deste tipo de manejo">⚙ Configurar</button></div><select id="miTipo"><option>Manejo de inverno</option><option>Dessecação</option><option>Plantio</option><option>Adubação</option><option>Capina</option><option>Fungicida</option><option>Herbicida</option><option>Inseticida</option><option>Colheita</option><option>Outro</option></select><small id="miProdutoInfo" aria-live="polite"></small></div><div><label>Observação</label><input id="miObs"></div></div>'+
- '<div id="miProdutos"></div><div class="actions"><button type="button" class="btn" id="miAdd">+ PRODUTO</button><button class="btn pri" type="submit">SALVAR MANEJO</button><button type="button" class="btn" id="miCancel">CANCELAR</button></div></form></div>'+
+ '<div class="r2"><div><label for="miSafraRegistro">Safra do registro</label><select id="miSafraRegistro"></select></div></div><div id="miProdutos"></div><div class="actions"><button type="button" class="btn" id="miAdd">+ PRODUTO</button><button class="btn pri" type="submit">SALVAR MANEJO</button><button type="button" class="btn" id="miCancel">CANCELAR</button></div></form></div>'+
  '</div>';
  $('miAreaSelect').onchange=e=>{areaSelecionadaMI=e.target.value;formAbertoMI=false;if($('miFormPanel'))$('miFormPanel').classList.remove('on');listar()};
  $('miCalculadora').onclick=()=>window.abrirCalculadoraLocal('lavoura',false);
@@ -383,7 +383,7 @@ mostrar=function(){
  $('miForm').onsubmit=salvarManejo;
  if($('miImport'))$('miImport').onsubmit=importar;
  $('miDia').value=new Date().toLocaleDateString('en-CA');
- atualizarCatalogoMI();addProduto();listar();
+ atualizarCatalogoMI();window.CGSafra?.montar({catalogo:catalogoMI,chave:chaveMI,listar:()=>listar(),areaSelecionada:()=>areaSelecionadaMI});addProduto();listar();
 };
 function abrirFormularioMI(id){
  const todas=areaSelecionadaMI==='__todas__'&&!id;
@@ -393,7 +393,7 @@ function abrirFormularioMI(id){
  $('miFormTitulo').textContent=id?'EDITAR MANEJO':'NOVO MANEJO — '+(todas?'TODAS AS LAVOURAS':area.nome);
  $('miArea').innerHTML=(id?'':'<option value="__todas__">TODAS AS LAVOURAS</option>')+catalogoMI().map(a=>'<option value="'+esc(a.key)+'">'+esc(caixaAlta(a.nome))+' — '+formatoHaMI(a.ha)+' ha</option>').join('');
  $('miArea').value=areaSelecionadaMI;
- if(!id){editing=null;$('miForm').reset();$('miArea').value=areaSelecionadaMI;$('miDia').value=new Date().toLocaleDateString('en-CA');$('miProdutos').innerHTML='';addProduto()}
+ if(!id){editing=null;$('miForm').reset();$('miArea').value=areaSelecionadaMI;$('miDia').value=new Date().toLocaleDateString('en-CA');$('miProdutos').innerHTML='';addProduto();window.CGSafra?.setRegistro(null)}
  $('miFormPanel').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function produtoNoCartaoMI(produto, hectares){
@@ -416,11 +416,11 @@ listar=function(){
   $('miNovo').onclick=()=>abrirFormularioMI();return;
  }
  const area=areaMI();if(!area){target.innerHTML='<div class="mi-panel" style="text-align:center;color:#55705d;padding:18px">Selecione uma lavoura acima para visualizar seus manejos.</div>';return}
- const rs=rows().filter(r=>chaveMI(r)===area.key).sort((a,b)=>String(a.dia||'').localeCompare(String(b.dia||'')));
+ const rs=rows().filter(r=>chaveMI(r)===area.key&&(!window.CGSafra||window.CGSafra.visivel(r))).sort((a,b)=>String(a.dia||'').localeCompare(String(b.dia||'')));
  target.innerHTML='<section class="mi-field"><div class="mi-fieldhead"><span class="mi-name">'+esc(caixaAlta(area.nome))+'</span><button class="mi-icon" id="miEditarArea" title="Editar área">✎</button><span class="mi-ha">'+formatoHaMI(area.ha)+' ha</span></div>'+
  (rs.length?rs.map(r=>'<article class="mi-card"><div class="mi-cardtop"><span class="mi-date">'+dataBRMI(r.dia)+'</span><span class="mi-kind'+(norm(r.tipo)==='FUNGICIDA'?' mi-kind-fungicida':'')+'">'+esc(caixaAlta(r.tipo||'Outro'))+indicadorFungicidaRegistroMI(r)+'</span><button class="mi-icon miEdit" data-id="'+esc(r.id)+'" title="Editar manejo">✎</button><button class="mi-icon danger miDelete" data-id="'+esc(r.id)+'" title="Excluir manejo">×</button></div>'+
- ((r.produtos||[]).length?'<div class="mi-products">'+r.produtos.map(p=>produtoNoCartaoMI(p,r.areaHa)).join('')+'</div>':'')+
- (r.observacao?'<p class="mi-note">'+esc(caixaAlta(r.observacao))+'</p>':'')+'</article>').join(''):'<p class="mi-note" style="padding:12px">Nenhum manejo registrado nesta lavoura.</p>')+
+ ((r.produtos||[]).length?'<div class="mi-products">'+r.produtos.map(p=>produtoNoCartaoMI(p,r.cgAreaHa??r.areaHa)).join('')+'</div>':'')+
+ (r.observacao?'<p class="mi-note">'+esc(caixaAlta(r.observacao))+'</p>':'')+(window.CGSafra?.cardCusto(r)||'')+'</article>').join(''):'<p class="mi-note" style="padding:12px">Nenhum manejo registrado nesta lavoura.</p>')+
  '<button class="mi-new" id="miNovo">+ MANEJO</button></section>';
  atualizarDiasFungicidaRegistrosMI();
  $('miEditarArea').onclick=()=>editarAreaMI(false);
@@ -432,7 +432,7 @@ limpar=function(){editing=null;formAbertoMI=false;const el=$('miFormPanel');if(e
 editar=function(id){
  const r=rows().find(x=>x.id===id);if(!r)return;
  areaSelecionadaMI=chaveMI(r);abrirFormularioMI(id);editing=id;
- $('miArea').value=areaSelecionadaMI;$('miDia').value=r.dia;$('miTipo').value=r.tipo;$('miObs').value=r.observacao||'';
+ $('miArea').value=areaSelecionadaMI;$('miDia').value=r.dia;$('miTipo').value=r.tipo;$('miObs').value=r.observacao||'';window.CGSafra?.setRegistro(r);
  $('miProdutos').innerHTML='';(r.produtos||[]).forEach(p=>addProduto(p));if(!(r.produtos||[]).length)addProduto();
 };
 salvarManejo=function(e){
@@ -447,7 +447,8 @@ salvarManejo=function(e){
  const produtos=[...document.querySelectorAll('#miProdutos>.r2')].map(dadosProdutoMI).filter(p=>p.produto&&p.dose>0);
  if(!['Plantio','Colheita','Outro'].includes(tipo)&&!produtos.length)return alert('Informe produto e dose.');
  const anterior=editing?rows().find(r=>r.id===editing):null;
- const novos=areas.map(area=>({...anterior,id:editing||'gastos-'+Date.now().toString(36)+'-'+area.key+'-'+Math.random().toString(36).slice(2),areaKey:area.key,areaNome:area.nome,areaHa:area.ha,lavouraId:anterior?.lavouraId||'',dia:$('miDia').value,tipo,observacao:$('miObs').value.trim(),produtos:produtos.map(p=>({...p}))}));
+ if(editing&&!anterior){alert('Este manejo não está mais disponível. Confira a lista antes de editar.');limpar();listar();return;}
+ const novos=areas.map(area=>{const r={...anterior,id:editing||'gastos-'+Date.now().toString(36)+'-'+area.key+'-'+Math.random().toString(36).slice(2),areaKey:area.key,areaNome:area.nome,areaHa:area.ha,lavouraId:anterior?.lavouraId||'',dia:$('miDia').value,tipo,observacao:$('miObs').value.trim(),produtos:produtos.map(p=>({...p}))};return window.CGSafra?window.CGSafra.prepararManejo(r,anterior,$('miSafraRegistro')?.value||''):r});
  for(const r of novos){
   const i=rows().findIndex(x=>x.id===r.id);if(i>=0)db.manejosIntegrados[i]=r;else rows().push(r);
  }
@@ -480,10 +481,11 @@ function editarAreaMI(nova){
  };
  $('miNomeArea').focus();
 }
-function gruposRelatorioMI(chaveSelecionada='__todas__'){
+function gruposRelatorioMI(chaveSelecionada='__todas__',safra='__todas__'){
  const grupos=new Map();
  for(const area of catalogoMI())grupos.set(area.key,{key:area.key,nome:area.nome,ha:area.ha,registros:[]});
  for(const r of rows()){
+  if(window.CGSafra&&!window.CGSafra.visivel(r,safra))continue;
   const chave=chaveMI(r);
   if(!grupos.has(chave))grupos.set(chave,{key:chave,nome:r.areaNome||'SEM ÁREA',ha:r.areaHa||0,registros:[]});
   grupos.get(chave).registros.push(r);
@@ -496,9 +498,10 @@ function dadosRelatorioMI(chave=$('miFiltroLavouraRel')?.value||'__todas__'){
  const areas=catalogoMI();
  const area=areas.find(a=>a.key===chave);
  const selecionada=area?chave:'__todas__';
- const grupos=gruposRelatorioMI(selecionada);
+ const safra=$('miFiltroSafraRel')?.value||'__todas__';
+ const grupos=gruposRelatorioMI(selecionada,safra);
  return {
-  chave:selecionada,area,grupos,
+  chave:selecionada,area,grupos,safra,
   quantidade:grupos.reduce((n,g)=>n+g.registros.length,0),
   hectares:area?num(area.ha):areas.reduce((n,a)=>n+num(a.ha),0)
  };
@@ -516,18 +519,21 @@ function relatorioMI(){
  const areas=catalogoMI();
  box.innerHTML='<div class="mi-report-top"><button type="button" class="btn" id="miVoltarRel">← VOLTAR</button></div><h3>RELATÓRIO — MANEJO DAS LAVOURAS</h3>'+
  '<div class="mi-report-filtro"><label for="miFiltroLavouraRel">Lavoura</label><select id="miFiltroLavouraRel" aria-label="Selecionar lavoura do relatório"><option value="__todas__">TODAS AS LAVOURAS</option>'+areas.map(a=>'<option value="'+esc(a.key)+'">'+esc(caixaAlta(a.nome))+' — '+formatoHaMI(a.ha)+' ha</option>').join('')+'</select></div>'+
+ '<div class="mi-report-filtro"><label for="miFiltroSafraRel">Safra</label><select id="miFiltroSafraRel">'+(window.CGSafra?.opcoes('filtro')||'<option value="__todas__">TODAS AS SAFRAS</option>')+'</select></div>'+
  '<p class="mi-note" id="miReportResumo" aria-live="polite"></p><div id="miReportConteudo"></div>'+
  '<div class="actions"><button class="btn pri" id="miExportar">EXPORTAR PDF</button></div>';
  $('miFiltroLavouraRel').onchange=renderRelatorioMI;
+ $('miFiltroSafraRel').value=window.CGSafra?.filtro()||'__todas__';$('miFiltroSafraRel').onchange=renderRelatorioMI;
  renderRelatorioMI();
  box.classList.add('on');document.body.classList.add('mi-relatorio-aberto');box.scrollTop=0;$('miExportar').onclick=exportarMI;$('miVoltarRel').onclick=()=>{box.classList.remove('on');document.body.classList.remove('mi-relatorio-aberto');};
 }
 function exportarMI(){
  if(!window.jspdf?.jsPDF)return alert('Gerador PDF indisponível.');
- const {area,grupos,quantidade,hectares}=dadosRelatorioMI();
+ const {area,grupos,quantidade,hectares,safra}=dadosRelatorioMI();
  const doc=new window.jspdf.jsPDF();let y=18;doc.setFontSize(15);doc.text('MANEJO DAS LAVOURAS - AGROPECUARIA PAINEIRA',12,y);y+=12;doc.setFontSize(10);
  const linhaPDF=(linha)=>{for(const trecho of doc.splitTextToSize(String(linha),184)){if(y>280){doc.addPage();y=17}doc.text(trecho,12,y);y+=5}};
  linhaPDF(area?'LAVOURA: '+caixaAlta(area.nome):'TODAS AS LAVOURAS');
+ linhaPDF('SAFRA: '+(safra==='__todas__'?'TODAS':safra==='__sem_safra__'?'SEM SAFRA':safra));
  linhaPDF(quantidade+' '+(quantidade===1?'registro':'registros')+' - '+formatoHaMI(hectares)+' ha de área cadastrada');y+=4;
  if(!grupos.length)linhaPDF('Nenhum manejo cadastrado.');
  for(const g of grupos){
@@ -553,7 +559,7 @@ window.voltarManejoIntegrado=function(){voltarManejoOriginalMI();const h=documen
 // Atualiza também após a sincronização, sem interferir nos demais módulos.
 if(typeof render==='function'){
  const renderBaseAvisosMI=render;
- render=function(){renderBaseAvisosMI();atualizarAvisosFungicidaMI()};
+ render=function(){renderBaseAvisosMI();atualizarAvisosFungicidaMI();window.CGSafra?.atualizarSafras();window.CGSafra?.atualizarResultados();if($('miLista')&&$('areaManejoIntegrado')?.style.display==='block'&&!formAbertoMI)listar();if($('miReportView')?.classList.contains('on'))renderRelatorioMI()};
 }
 atualizarAvisosFungicidaMI();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)atualizarAvisosFungicidaMI()});

@@ -7,7 +7,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win portable",
+    "test": "node tests/sync-seguranca.test.cjs && node tests/sync-runtime.test.cjs && node tests/safra-resultados.test.cjs && node tests/avisos-gerais.test.cjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0"
@@ -25,7 +26,24 @@
       "desktop/**/*",
       "manejo-lavoura-icon.svg",
       "package.json",
-      "logo-paineira-novo.png"
+      "logo-paineira-novo.png",
+      "backup-controle.js",
+      "safra-resultados.js",
+      "avisos-gerais.js",
+      "manejo-unificado.js",
+      "caderno-integrado.js",
+      "relatorio-geral-sementes.js",
+      "jspdf.umd.min.js",
+      "manejo-layout.css",
+      "layout-modulos.css",
+      "gastos-icon.png",
+      "logo-paineira.jpg",
+      "icon-192.png",
+      "icon-512.png",
+      "favicon-32.png",
+      "apple-touch-icon.png",
+      "manifest.webmanifest",
+      "calculadora-acerto.html"
     ],
     "directories": {
       "output": "dist"

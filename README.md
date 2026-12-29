@@ -18,3 +18,10 @@ Primeira versão funcional do sistema local para controle de lavouras.
 ## Uso
 
 Abra o arquivo `index.html` em um navegador moderno. O sistema foi pensado para uso simples no computador, sem necessidade de servidor nesta primeira versão.
+
+### Controle Geral — safra, resultados e segurança
+- No Manejo, selecionar **Safra ativa** para os próximos registros; os antigos continuam disponíveis em **Sem safra** e **Todas as safras**. Não há migração automática.
+- **Resultados** reúne custos estimados dos produtos registrados (preço médio das compras até a data, por L ou kg), produção total informada e sc/ha. Não faz baixa de estoque; valores não informados aparecem como indisponíveis/parciais.
+- A fila local de sincronização preserva os lançamentos independentes por ID (inclusive compras, manejos e caderno), sem mudar as regras do Firebase. Atualize os dois aparelhos antes de editar. Não limpe o armazenamento do navegador se houver pendências.
+- **Backup** oferece cópias locais da última versão sincronizada de até sete dias de uso. Baixe as cópias para guardar fora do aparelho; não são restauradas automaticamente.
+- Testes com dados fictícios e sem acesso ao Firebase real: `npm test`.
