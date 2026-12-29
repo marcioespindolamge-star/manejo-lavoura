@@ -274,6 +274,55 @@ function pendenciasCalc(tipo,vez,desde){
  return catalogoMI().filter(a=>a.ha>0&&(contagem.get(a.key)||0)<vez);
 }
 window.pendenciasCalc=pendenciasCalc;
+// Contagem de dias corridos por lavoura, a partir do último manejo de fungicida.
+const INTERVALO_FUNGICIDA_MI=17,MS_DIA_MI=86400000;
+function diaCivilMI(ano,mes,dia){
+ if(!Number.isInteger(ano)||ano<1900||ano>9999||mes<1||mes>12||dia<1||dia>31)return null;
+ const instante=new Date(Date.UTC(ano,mes-1,dia));
+ if(instante.getUTCFullYear()!==ano||instante.getUTCMonth()!==mes-1||instante.getUTCDate()!==dia)return null;
+ return instante.getTime()/MS_DIA_MI;
+}
+function diaAplicacaoMI(valor){
+ const s=String(valor||'').trim(),iso=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(iso)return diaCivilMI(+iso[1],+iso[2],+iso[3]);
+ const br=s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
+ return br?diaCivilMI(+br[3],+br[2],+br[1]):null;
+}
+function diaHojeMI(agora=new Date()){
+ return diaCivilMI(agora.getFullYear(),agora.getMonth()+1,agora.getDate());
+}
+function dataAvisoMI(dia){
+ const d=new Date(dia*MS_DIA_MI);
+ return String(d.getUTCDate()).padStart(2,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/'+d.getUTCFullYear();
+}
+function avisosFungicidaMI(hoje=diaHojeMI()){
+ if(hoje===null)return [];
+ const ultimos=new Map(),areas=new Map(catalogoMI().map(a=>[a.key,a]));
+ for(const r of rows()){
+  if(norm(r.tipo)!=='FUNGICIDA')continue;
+  const dia=diaAplicacaoMI(r.dia);
+  if(dia===null||dia>hoje)continue;
+  const key=chaveMI(r),anterior=ultimos.get(key);
+  if(!anterior||dia>anterior.dia)ultimos.set(key,{dia,nome:areas.get(key)?.nome||r.areaNome||'ÁREA SEM NOME'});
+ }
+ return [...ultimos.values()].map(r=>({...r,dias:hoje-r.dia,limite:r.dia+INTERVALO_FUNGICIDA_MI}))
+  .filter(r=>r.dias>=INTERVALO_FUNGICIDA_MI)
+  .sort((a,b)=>b.dias-a.dias||a.nome.localeCompare(b.nome,'pt-BR'));
+}
+function atualizarAvisosFungicidaMI(){
+ const menu=$('miAvisoFungMenu'),painel=$('miAvisosFungicida');
+ if(!menu&&!painel)return;
+ const avisos=avisosFungicidaMI(),n=avisos.length;
+ const mensagem=n===1?'1 lavoura com alerta de fungicida':n+' lavouras com alerta de fungicida';
+ if(menu){menu.hidden=!n;const texto=n?'⚠ '+mensagem:'';if(menu.textContent!==texto)menu.textContent=texto}
+ if(!painel)return;
+ painel.hidden=!n;
+ if(!n){painel.innerHTML='';return}
+ const html='<div class="mi-fung-titulo"><strong>⚠ ALERTAS DE FUNGICIDA</strong><span>'+n+'</span></div>'+
+  '<div class="mi-fung-lista">'+avisos.map(a=>'<div class="mi-fung-linha"><div class="mi-fung-ident"><strong>'+esc(caixaAlta(a.nome))+'</strong><small>Última aplicação: '+dataAvisoMI(a.dia)+' • 17 dias em '+dataAvisoMI(a.limite)+'</small></div>'+
+  '<span class="mi-fung-dias'+(a.dias>INTERVALO_FUNGICIDA_MI?' mi-fung-passou':'')+'">'+a.dias+' dias</span></div>').join('')+'</div>';
+ if(painel.innerHTML!==html)painel.innerHTML=html;
+}
 function areaMI(){return catalogoMI().find(a=>a.key===areaSelecionadaMI)}
 function atualizarCatalogoMI(){
  const areas=catalogoMI();
@@ -287,6 +336,7 @@ mostrar=function(){
  const host=$('areaManejoIntegrado');if(!host)return;
  host.innerHTML='<div style="padding:10px 12px;background:#f2f6f1"><button class="btn" id="miVoltar">← VOLTAR</button></div><div class="mi-hero"><img class="mi-logo" src="https://marcioespindolamge-star.github.io/quadro-manejo/LogoTrator.png" alt="Manejo"><h2>MANEJO DAS LAVOURAS</h2><p>AGROPECUÁRIA PAINEIRA</p></div>'+
  '<div class="mi-wrap"><div class="mi-tools"><div class="mi-total">ÁREA TOTAL<strong id="miTotal">—</strong></div><div class="mi-toolbuttons"><button class="mi-caderno" id="miCaderno">📋 CADERNO DE CAMPO</button><button class="mi-report" id="miRelatorio">📄 RELATÓRIO GERAL</button></div></div>'+
+ '<section id="miAvisosFungicida" class="mi-fung-painel" aria-label="Alertas de fungicida" aria-live="polite" hidden></section>'+
  '<div class="mi-panel"><h3>SELECIONE A LAVOURA</h3><div class="mi-picker"><select id="miAreaSelect" aria-label="Selecione a lavoura"></select><div class="mi-atalhos"><button type="button" class="mi-areaadd" id="miCalculadora">Calculadora</button><button type="button" class="mi-areaadd" id="miNovaArea">+ ÁREA</button></div></div></div>'+
  '<div class="mi-reportview" id="miReportView"></div>'+
  '<div id="miLista"></div>'+
@@ -332,6 +382,7 @@ function produtoNoCartaoMI(produto, hectares){
   '<small>Total: '+total+'</small></span>';
 }
 listar=function(){
+ atualizarAvisosFungicidaMI();
  const target=$('miLista');if(!target)return;
  atualizarCatalogoMI();
  if(areaSelecionadaMI==='__todas__'){
@@ -473,4 +524,13 @@ const abrirManejoOriginalMI=window.abrirManejoIntegrado;
 window.abrirManejoIntegrado=function(){abrirManejoOriginalMI();const h=document.querySelector('header.topo-gastos');if(h)h.style.display='none'};
 const voltarManejoOriginalMI=window.voltarManejoIntegrado;
 window.voltarManejoIntegrado=function(){voltarManejoOriginalMI();const h=document.querySelector('header.topo-gastos');if(h)h.style.display=''};
+// Atualiza também após a sincronização, sem interferir nos demais módulos.
+if(typeof render==='function'){
+ const renderBaseAvisosMI=render;
+ render=function(){renderBaseAvisosMI();atualizarAvisosFungicidaMI()};
+}
+atualizarAvisosFungicidaMI();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)atualizarAvisosFungicidaMI()});
+window.addEventListener('focus',atualizarAvisosFungicidaMI);
+window.setInterval(atualizarAvisosFungicidaMI,60000);
 })();
