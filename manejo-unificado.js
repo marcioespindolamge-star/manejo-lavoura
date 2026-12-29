@@ -311,24 +311,32 @@ function avisosFungicidaMI(hoje=diaHojeMI()){
  return ultimasAplicacoesFungicidaMI(hoje).filter(r=>r.dias>=INTERVALO_FUNGICIDA_MI)
   .sort((a,b)=>b.dias-a.dias||a.nome.localeCompare(b.nome,'pt-BR'));
 }
-function atualizarDiasFungicidaAreaMI(ultimos=ultimasAplicacoesFungicidaMI()){
- const badge=$('miFungDiasArea');if(!badge)return;
- const ultima=ultimos.find(r=>r.key===badge.dataset.area);
- badge.hidden=!ultima;
- if(!ultima)return;
- const n=ultima.dias,estado=n>INTERVALO_FUNGICIDA_MI?'passou':n===INTERVALO_FUNGICIDA_MI?'limite':'ok';
- const dias=n+' '+(n===1?'DIA':'DIAS');
- badge.className='mi-fung-area-dias mi-fung-area-'+estado;
- const texto='FUNG. '+dias;
- if(badge.textContent!==texto)badge.textContent=texto;
- badge.title='Última aplicação de fungicida: '+dataAvisoMI(ultima.dia)+' — '+dias.toLowerCase();
- badge.setAttribute('aria-label','Fungicida: '+dias.toLowerCase()+'. Última aplicação em '+dataAvisoMI(ultima.dia));
+function atualizarDiasFungicidaRegistrosMI(ultimos=ultimasAplicacoesFungicidaMI(),hoje=diaHojeMI()){
+ const lista=$('miLista');if(!lista)return;
+ const porArea=new Map(ultimos.map(r=>[r.key,r.dia]));
+ for(const badge of lista.querySelectorAll('.mi-fung-registro-dias')){
+  const dia=diaAplicacaoMI(badge.dataset.dia);
+  badge.hidden=hoje===null||dia===null||dia>hoje;
+  if(badge.hidden)continue;
+  const n=hoje-dia,ultima=porArea.get(badge.dataset.area)===dia;
+  // Aplicações anteriores continuam com a idade visível, mas não parecem alertas ativos.
+  const estado=!ultima?'historico':n>INTERVALO_FUNGICIDA_MI?'passou':n===INTERVALO_FUNGICIDA_MI?'limite':'ok';
+  const dias=n+' '+(n===1?'DIA':'DIAS');
+  badge.className='mi-fung-registro-dias mi-fung-registro-'+estado;
+  if(badge.textContent!==dias)badge.textContent=dias;
+  badge.title='Aplicação de fungicida em '+dataAvisoMI(dia)+' — '+dias.toLowerCase()+(ultima?' (última aplicação)':' (aplicação anterior)');
+  badge.setAttribute('aria-label','Há '+dias.toLowerCase()+' da aplicação de fungicida em '+dataAvisoMI(dia));
+ }
+}
+function indicadorFungicidaRegistroMI(r){
+ if(norm(r.tipo)!=='FUNGICIDA')return '';
+ return '<span class="mi-fung-registro-dias" data-area="'+esc(chaveMI(r))+'" data-dia="'+esc(r.dia||'')+'" hidden></span>';
 }
 function atualizarAvisosFungicidaMI(){
- const menu=$('miAvisoFungMenu'),painel=$('miAvisosFungicida'),badge=$('miFungDiasArea');
- if(!menu&&!painel&&!badge)return;
+ const menu=$('miAvisoFungMenu'),painel=$('miAvisosFungicida'),lista=$('miLista');
+ if(!menu&&!painel&&!lista)return;
  const ultimos=ultimasAplicacoesFungicidaMI();
- atualizarDiasFungicidaAreaMI(ultimos);
+ atualizarDiasFungicidaRegistrosMI(ultimos);
  const avisos=ultimos.filter(r=>r.dias>=INTERVALO_FUNGICIDA_MI).sort((a,b)=>b.dias-a.dias||a.nome.localeCompare(b.nome,'pt-BR')),n=avisos.length;
  const mensagem=n===1?'1 lavoura com alerta de fungicida':n+' lavouras com alerta de fungicida';
  if(menu){menu.hidden=!n;const texto=n?'⚠ '+mensagem:'';if(menu.textContent!==texto)menu.textContent=texto}
@@ -409,12 +417,12 @@ listar=function(){
  }
  const area=areaMI();if(!area){target.innerHTML='<div class="mi-panel" style="text-align:center;color:#55705d;padding:18px">Selecione uma lavoura acima para visualizar seus manejos.</div>';return}
  const rs=rows().filter(r=>chaveMI(r)===area.key).sort((a,b)=>String(a.dia||'').localeCompare(String(b.dia||'')));
- target.innerHTML='<section class="mi-field"><div class="mi-fieldhead"><div class="mi-field-ident"><span class="mi-name">'+esc(caixaAlta(area.nome))+'</span><span id="miFungDiasArea" class="mi-fung-area-dias" data-area="'+esc(area.key)+'" aria-live="polite" hidden></span></div><button class="mi-icon" id="miEditarArea" title="Editar área">✎</button><span class="mi-ha">'+formatoHaMI(area.ha)+' ha</span></div>'+
- (rs.length?rs.map(r=>'<article class="mi-card"><div class="mi-cardtop"><span class="mi-date">'+dataBRMI(r.dia)+'</span><span class="mi-kind">'+esc(caixaAlta(r.tipo||'Outro'))+'</span><button class="mi-icon miEdit" data-id="'+esc(r.id)+'" title="Editar manejo">✎</button><button class="mi-icon danger miDelete" data-id="'+esc(r.id)+'" title="Excluir manejo">×</button></div>'+
+ target.innerHTML='<section class="mi-field"><div class="mi-fieldhead"><span class="mi-name">'+esc(caixaAlta(area.nome))+'</span><button class="mi-icon" id="miEditarArea" title="Editar área">✎</button><span class="mi-ha">'+formatoHaMI(area.ha)+' ha</span></div>'+
+ (rs.length?rs.map(r=>'<article class="mi-card"><div class="mi-cardtop"><span class="mi-date">'+dataBRMI(r.dia)+'</span><span class="mi-kind'+(norm(r.tipo)==='FUNGICIDA'?' mi-kind-fungicida':'')+'">'+esc(caixaAlta(r.tipo||'Outro'))+indicadorFungicidaRegistroMI(r)+'</span><button class="mi-icon miEdit" data-id="'+esc(r.id)+'" title="Editar manejo">✎</button><button class="mi-icon danger miDelete" data-id="'+esc(r.id)+'" title="Excluir manejo">×</button></div>'+
  ((r.produtos||[]).length?'<div class="mi-products">'+r.produtos.map(p=>produtoNoCartaoMI(p,r.areaHa)).join('')+'</div>':'')+
  (r.observacao?'<p class="mi-note">'+esc(caixaAlta(r.observacao))+'</p>':'')+'</article>').join(''):'<p class="mi-note" style="padding:12px">Nenhum manejo registrado nesta lavoura.</p>')+
  '<button class="mi-new" id="miNovo">+ MANEJO</button></section>';
- atualizarDiasFungicidaAreaMI();
+ atualizarDiasFungicidaRegistrosMI();
  $('miEditarArea').onclick=()=>editarAreaMI(false);
  $('miNovo').onclick=()=>abrirFormularioMI();
  target.querySelectorAll('.miEdit').forEach(b=>b.onclick=()=>editar(b.dataset.id));
