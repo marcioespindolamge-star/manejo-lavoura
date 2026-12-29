@@ -1010,7 +1010,7 @@ function limparQuadro(){if(!confirm('Tem certeza que deseja limpar todo o quadro
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
-/* FIREBASE_SYNC_V1 */
+/* FIREBASE_SYNC_V2 — fila persistente e transações */
 (function(){
   const firebaseConfig={
     apiKey:'AIzaSyDVFr9KjXJoITEHAssQLQ2wjm8lxhYIZzk',
@@ -1027,47 +1027,171 @@ function limparQuadro(){if(!confirm('Tem certeza que deseja limpar todo o quadro
   auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>console.error('Firebase persistence',e));
   const fire=firebase.firestore();
   fire.enablePersistence({synchronizeTabs:true}).catch(()=>{});
-  let currentUser=null, remoteReady=false, writing=false;
-  window.compraNotaPronta=()=>remoteReady&&!writing;
-  const localSave=save;
+  let currentUser=null, remoteReady=false, writing=false, retryTimer=null, retryDelay=1500;
+  const journalPrefix=KEY+'_sync_pending_v2_';
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const normalize=x=>Object.assign({lavouras:[],safras:[],produtos:[],compras:[],aplicacoes:[],manejos:[],acertos:[],acertosRealizados:[]},x||{});
+  let viewDb=clone(db);
+  const pending=[];
+  const journalErrors=new Set();
   const fixedUid='B7w3ZWm6pYW0Q6MbIhh1fMFYUIA2';
   const docRef=()=>fire.collection('usuarios').doc(fixedUid).collection('dados').doc('manejo-lavoura');
+  function syncStatus(text){const el=document.getElementById('fbStatus');if(el)el.textContent=text;}
   function gravaLocal(){
-    const j=JSON.stringify(db);
-    if(window.desktopStore&&window.desktopStore.save)window.desktopStore.save(j);else localStorage.setItem(KEY,j);
+    try{
+      const j=JSON.stringify(db);
+      if(window.desktopStore&&window.desktopStore.save)window.desktopStore.save(j);else localStorage.setItem(KEY,j);
+    }catch(e){console.error('Falha ao salvar cópia local',e);}
+  }
+  function renderSync(){try{render()}catch(e){console.error('Falha ao atualizar tela',e)}}
+  function recordArray(value){
+    return Array.isArray(value)&&value.every(x=>x&&typeof x.id==='string'&&x.id)&&new Set(value.map(x=>x.id)).size===value.length;
+  }
+  function diffDb(before,after){
+    const changes=[];
+    for(const key of new Set([...Object.keys(before),...Object.keys(after)])){
+      if(same(before[key],after[key]))continue;
+      if((key==='acertos'||key==='acertosRealizados')&&recordArray(before[key]||[])&&recordArray(after[key]||[])){
+        const old=new Map((before[key]||[]).map(x=>[x.id,x]));
+        const next=new Map((after[key]||[]).map(x=>[x.id,x]));
+        const remove=[...old.keys()].filter(id=>!next.has(id));
+        const upsert=[...next.values()].filter(x=>!same(old.get(x.id),x)).map(clone);
+        if(remove.length||upsert.length)changes.push({key,remove,upsert});
+      }else if(Object.prototype.hasOwnProperty.call(after,key)){changes.push({key,value:clone(after[key])});}
+      else changes.push({key,deleted:true});
+    }
+    return changes;
+  }
+  function applyOps(base,ops){
+    const next=normalize(clone(base||{}));
+    for(const op of ops)for(const change of op.changes){
+      const key=change.key;
+      if(change.upsert){
+        const records=new Map((Array.isArray(next[key])?next[key]:[]).filter(x=>x&&x.id).map(x=>[x.id,x]));
+        for(const id of change.remove)records.delete(id);
+        for(const item of change.upsert)records.set(item.id,clone(item));
+        next[key]=[...records.values()];
+      }else if(change.deleted)delete next[key];
+      else next[key]=clone(change.value);
+    }
+    return next;
+  }
+  function readJournal(){
+    try{
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(!key||!key.startsWith(journalPrefix))continue;
+        try{
+          const op=JSON.parse(localStorage.getItem(key));
+          if(op&&typeof op.id==='string'&&key===journalPrefix+op.id&&Array.isArray(op.changes)&&op.changes.length&&!pending.some(x=>x.id===op.id))pending.push(op);
+        }catch(e){console.error('Falha ao ler lançamento pendente',e)}
+      }
+      pending.sort((a,b)=>a.time-b.time||a.id.localeCompare(b.id));
+    }catch(e){console.error('Falha ao acessar fila local',e)}
+  }
+  readJournal();
+  let lastOpTime=pending.reduce((n,op)=>Math.max(n,Number(op.time)||0),0);
+  window.compraNotaPronta=()=>remoteReady&&!writing&&!pending.length;
+  function recordLocalChanges(){
+    const changes=diffDb(viewDb,db);
+    if(!changes.length)return;
+    lastOpTime=Math.max(Date.now(),lastOpTime+1);
+    const op={id:uid(),time:lastOpTime,changes};
+    pending.push(op);
+    viewDb=clone(db);
+    try{localStorage.setItem(journalPrefix+op.id,JSON.stringify(op))}
+    catch(e){journalErrors.add(op.id);console.error('Falha ao guardar fila local',e)}
+  }
+  function syncPendingStatus(){
+    syncStatus(journalErrors.size?'Atenção — gravação local indisponível':(navigator.onLine===false?'Offline — alterações pendentes':'Sincronizando...'));
+  }
+  function scheduleRetry(){
+    if(retryTimer||!pending.length||!remoteReady)return;
+    retryTimer=setTimeout(()=>{retryTimer=null;gravaNuvem()},retryDelay);
+    retryDelay=Math.min(retryDelay*2,30000);
+  }
+  function discardSent(batch){
+    const sent=new Set(batch.map(x=>x.id));
+    for(let i=pending.length-1;i>=0;i--)if(sent.has(pending[i].id))pending.splice(i,1);
+    for(const op of batch){
+      journalErrors.delete(op.id);
+      try{localStorage.removeItem(journalPrefix+op.id)}catch(e){console.error('Falha ao limpar fila confirmada',e)}
+    }
   }
   async function gravaNuvem(){
-    if(!remoteReady||writing)return;
+    if(!remoteReady||writing||!pending.length)return;
+    if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
     writing=true;
-    try{await docRef().set({db:JSON.parse(JSON.stringify(db)),atualizadoEm:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});}
-    catch(e){console.error('Firebase save',e);}
-    finally{writing=false;}
+    syncPendingStatus();
+    try{
+      while(pending.length){
+        const batch=pending.slice();
+        const ref=docRef();
+        const remote=await fire.runTransaction(async tx=>{
+          const snap=await tx.get(ref);
+          const stored=snap.exists?snap.data():{};
+          const already=Array.isArray(stored.syncAppliedOpsV2)?stored.syncAppliedOpsV2:[];
+          const applied=new Set(already);
+          const fresh=batch.filter(op=>!applied.has(op.id));
+          const next=applyOps(stored.db||{},fresh);
+          if(fresh.length){
+            const payload={db:next,syncAppliedOpsV2:[...already,...fresh.map(op=>op.id)].slice(-512),atualizadoEm:firebase.firestore.FieldValue.serverTimestamp()};
+            if(snap.exists)tx.update(ref,payload);else tx.set(ref,payload);
+          }
+          return next;
+        });
+        discardSent(batch);
+        db=applyOps(remote,pending);
+        viewDb=clone(db);
+        gravaLocal();renderSync();
+        retryDelay=1500;
+      }
+      syncStatus('Sincronizado');
+    }catch(e){
+      console.error('Firebase save',e);
+      syncStatus(journalErrors.size?'Falha ao sincronizar — mantenha a página aberta':'Falha ao sincronizar — alterações pendentes');
+      scheduleRetry();
+    }finally{writing=false;}
   }
-  save=function(){gravaLocal();render();gravaNuvem();};
+  save=function(){
+    recordLocalChanges();
+    gravaLocal();
+    if(pending.length)syncPendingStatus();
+    try{render()}finally{gravaNuvem()}
+  };
+  window.addEventListener('online',()=>{if(!remoteReady&&currentUser)carregar(currentUser).catch(e=>console.error('Firebase reconexão',e));else if(pending.length)gravaNuvem()});
+  let unsubscribe=null,loadGeneration=0;
   async function carregar(user){
+    const generation=++loadGeneration;
     currentUser=user;remoteReady=false;
+    if(unsubscribe){unsubscribe();unsubscribe=null;}
     const ref=docRef();
     let snap;
-    try{snap=await ref.get();}catch(e){console.error('Firebase leitura',e);throw e;}
-    if(snap&&snap.exists&&snap.data()&&snap.data().db){
-      const remoto=snap.data().db;
-      db=Object.assign({lavouras:[],safras:[],produtos:[],compras:[],aplicacoes:[],manejos:[]},remoto);
-      db.manejos=db.manejos||[];db.acertos=db.acertos||[];db.acertosRealizados=db.acertosRealizados||[];
-      gravaLocal();render();
-    }else{
-      await ref.set({db:JSON.parse(JSON.stringify(db)),criadoEm:firebase.firestore.FieldValue.serverTimestamp(),atualizadoEm:firebase.firestore.FieldValue.serverTimestamp()});
+    try{snap=await ref.get();}catch(e){syncStatus('Falha ao conectar — cópia local');console.error('Firebase leitura',e);throw e;}
+    if(generation!==loadGeneration)return;
+    const stored=snap&&snap.exists?snap.data():null;
+    if(stored&&stored.db){
+      const applied=new Set(Array.isArray(stored.syncAppliedOpsV2)?stored.syncAppliedOpsV2:[]);
+      // Não repete registros cuja gravação já foi confirmada no servidor.
+      if(!snap.metadata.fromCache)discardSent(pending.filter(op=>applied.has(op.id)));
+      db=applyOps(stored.db,pending.filter(op=>!applied.has(op.id)));
+      viewDb=clone(db);gravaLocal();renderSync();
+    }else if(snap&&!snap.metadata.fromCache){
+      await ref.set({db:clone(db),criadoEm:firebase.firestore.FieldValue.serverTimestamp(),atualizadoEm:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
     }
+    if(generation!==loadGeneration)return;
     remoteReady=true;
     document.getElementById('fbLogin').style.display='none';
     document.getElementById('fbUserBar').style.display='block';
-    document.getElementById('fbStatus').textContent='Sincronizado';
-    ref.onSnapshot(s=>{
-      if(!remoteReady||writing||!s.exists||!s.data().db)return;
-      const novo=s.data().db;
-      if(JSON.stringify(novo)===JSON.stringify(db))return;
-      db=Object.assign({lavouras:[],safras:[],produtos:[],compras:[],aplicacoes:[],manejos:[]},novo);
-      db.manejos=db.manejos||[];gravaLocal();render();
-    },e=>console.error('Firebase sync',e));
+    if(pending.length)syncPendingStatus();else syncStatus(snap.metadata.fromCache?'Offline — cópia local':'Sincronizado');
+    unsubscribe=ref.onSnapshot({includeMetadataChanges:true},s=>{
+      if(!remoteReady||writing||pending.length||!s.exists||!s.data().db||s.metadata.hasPendingWrites)return;
+      const novo=normalize(s.data().db);
+      if(!same(novo,db)){db=novo;viewDb=clone(db);gravaLocal();renderSync();}
+      syncStatus(s.metadata.fromCache?'Offline — cópia local':'Sincronizado');
+    },e=>{console.error('Firebase sync',e);syncStatus('Falha de conexão')});
+    gravaNuvem();
   }
   auth.onAuthStateChanged(async user=>{
     if(!user){document.getElementById('fbLogin').style.display='none';document.getElementById('fbUserBar').style.display='none';try{await carregar({uid:fixedUid});}catch(e){console.error(e);}return;}
